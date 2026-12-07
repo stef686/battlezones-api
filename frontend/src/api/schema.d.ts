@@ -645,7 +645,7 @@ export interface paths {
         put?: never;
         /**
          * Generate the next Round
-         * @description Organisers only. Pairs the field into a new Draft Round. Rejected while the current Round is unpublished or has results outstanding, and once the Event's round count is reached.
+         * @description Organisers only. Pairs the field into a new Draft Round. A Round Robin follows its schedule, derived from the field Round 1 was paired from, rather than the Standings. Rejected while the current Round is unpublished or has results outstanding, once the Event's round count is reached, and once a Round Robin's schedule is complete.
          */
         post: operations["generateTheNextRound"];
         delete?: never;
@@ -1583,7 +1583,7 @@ export interface paths {
         put?: never;
         /**
          * Swap two Pairings
-         * @description Organisers only, on a Draft Round. Exchanges the same-allegiance side between two Games, or moves the Bye when one of them is a Bye. Table numbers stay with the Game, and rematch flags are recomputed.
+         * @description Organisers only, on a Draft Round. Exchanges the same-allegiance side between two Games, or moves the Bye when one of them is a Bye. Table numbers stay with the Game, and rematch flags are recomputed. Refused on a Round Robin, whose pairings follow its schedule.
          */
         post: operations["swapTwoPairings"];
         delete?: never;
@@ -1608,7 +1608,7 @@ export interface paths {
         put?: never;
         /**
          * Pair a Draft Round again
-         * @description Organisers only, on the latest Round while it is a Draft with no results. Replaces its Games with a fresh Pairing of the field as it stands, leaving out Attendees Dropped since and including any added since. The Round keeps its id, number and schedule block. Refused with the same reasons as generation when the field cannot be paired, in which case the old Pairing is left exactly as it was.
+         * @description Organisers only, on the latest Round while it is a Draft with no results. Replaces its Games with a fresh Pairing of the field as it stands, leaving out Attendees Dropped since and including any added since. A Round Robin re-derives the same Games, except Round 1, whose field is read afresh. The Round keeps its id, number and schedule block. Refused with the same reasons as generation when the field cannot be paired, in which case the old Pairing is left exactly as it was.
          */
         post: operations["pairADraftRoundAgain"];
         delete?: never;
@@ -3285,13 +3285,13 @@ export interface operations {
                     max_attendees?: number;
                     /** @description The Event Colour, as a lowercase #rrggbb hex. Left out or null for the platform colour. Editable later. */
                     colour?: string;
-                    /** @description How Rounds are paired. Only formats that are built are accepted: swiss, for now. It can never be changed. */
+                    /** @description How Rounds are paired. Only formats that are built are accepted: swiss or round_robin. It can never be changed. */
                     pairing_format: string;
                     /** @description How the Event is played. Left out or null, it runs open-ended and Players need not pick a side. */
                     settings?: {
                         /** @description How many Rounds the Event runs, 1 to 20. Null for open-ended. */
                         round_count?: number;
-                        /** @description Whether Players pick a side, and are paired against the other one. */
+                        /** @description Whether Players pick a side, and are paired against the other one. Refused for a round_robin, for now. */
                         requires_opposed_allegiance?: boolean;
                     };
                     /** @description The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one. */
@@ -3457,6 +3457,8 @@ export interface operations {
                             } | null;
                             /** @description Whether the Event has a Schedule block, which fixes its timezone: every block's day is read in it. */
                             timezone_is_fixed: boolean;
+                            /** @description How many Rounds the Event will run. Null while not known: an open-ended Swiss Event, or a Round Robin before Round 1 has fixed its field. */
+                            round_count: number | null;
                         };
                     };
                 };
@@ -3726,6 +3728,17 @@ export interface operations {
             };
             /** @description The request carries no valid token. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
+            /** @description A Round Robin whose Round 1 is Live: its field is fixed, for Organisers too. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

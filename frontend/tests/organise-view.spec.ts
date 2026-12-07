@@ -12,9 +12,10 @@ import OrganiseView from '@/views/OrganiseView.vue';
 
 const EVENT_SLUG = 'london-grand-tournament';
 
-function eventBody(organise = true) {
+function eventBody(organise = true, roundCount: number | null = null) {
     return {
         data: {
+            round_count: roundCount,
             id: 1,
             name: 'London Grand Tournament',
             slug: EVENT_SLUG,
@@ -235,6 +236,18 @@ describe('what is holding up the next round', () => {
         await flushPromises();
 
         expect(view.get('[data-testid="rounds-link"]').text()).toContain('Round 1 \u00b7 all reported');
+    });
+
+    it('says how far through the event the round is, where the number of rounds is known', async () => {
+        stubApi({
+            ...withLiveRound([pairing({ id: 19, table_number: 5 })]),
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, 5) },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="rounds-link"]').text()).toContain('Round 1 of 5 \u00b7 1 to go');
     });
 });
 

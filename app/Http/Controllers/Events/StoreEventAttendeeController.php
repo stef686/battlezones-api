@@ -46,6 +46,7 @@ class StoreEventAttendeeController extends Controller
             'opponents' => [['id' => 11, 'name' => 'Grace and Alan']],
         ]],
     ]])]
+    #[Response(['message' => "Round 1 is under way — a round robin can't take new entries."], 403, 'A Round Robin whose Round 1 is Live: its field is fixed, for Organisers too.')]
     #[Response(['message' => 'London Grand Tournament is full. Ask an organiser whether there is a waiting list.'], 409, 'The last place went while this registration was in flight.')]
     public function __invoke(
         StoreEventAttendeeRequest $request,

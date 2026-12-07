@@ -14,13 +14,13 @@ enum PairingFormat: string
      *
      * An Event may only be created in a format that is built (ADR 0006).
      * The rest are offered as coming soon rather than accepted and then
-     * quietly paired as Swiss. Change this as each one lands (#167, #168, #169).
+     * quietly paired as Swiss. Change this as each one lands (#168, #169).
      */
     public function isAvailable(): bool
     {
         return match ($this) {
-            self::Swiss => true,
-            self::RoundRobin, self::Knockout, self::Random => false,
+            self::Swiss, self::RoundRobin => true,
+            self::Knockout, self::Random => false,
         };
     }
 

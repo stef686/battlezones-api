@@ -247,7 +247,30 @@ test('a format that is not built yet is refused, rather than quietly paired as s
         ->assertJsonValidationErrors(['pairing_format' => 'pairing format that is available']);
 
     expect(Event::query()->count())->toBe(0);
-})->with(['round_robin', 'knockout', 'random', 'chess']);
+})->with(['knockout', 'random', 'chess']);
+
+test('an event can be run as a round robin', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent([
+            'pairing_format' => 'round_robin',
+            'settings' => ['round_count' => null, 'requires_opposed_allegiance' => false],
+        ]))
+        ->assertCreated()
+        ->assertJsonPath('data.pairing_format', 'round_robin');
+
+    expect(Event::query()->sole()->pairing_format)->toBe(PairingFormat::RoundRobin);
+});
+
+test('a round robin cannot oppose allegiances yet', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent([
+            'pairing_format' => 'round_robin',
+            'settings' => ['round_count' => null, 'requires_opposed_allegiance' => true],
+        ]))
+        ->assertJsonValidationErrors(['settings.requires_opposed_allegiance' => "A round robin can't oppose allegiances yet."]);
+
+    expect(Event::query()->count())->toBe(0);
+});
 
 test('an event must say how it is paired', function () {
     $this->actingAs(User::factory()->create())

@@ -1,6 +1,7 @@
 ---
 paths:
   - app/Actions/Events/GenerateRoundPairings.php
+  - app/Services/RoundRobinSchedule.php
   - app/Services/HungarianMatcher.php
   - app/Actions/Events/SwapRoundPairings.php
 ---
@@ -29,3 +30,8 @@ Matching within one set is general graph matching (blossom), which is not implem
 
 ## A swap exchanges the second Attendee of each Game
 `SwapRoundPairings` keeps each Game's first Attendee (pivot order) and exchanges the second. Under an opposed-allegiance Event that is what keeps both Games opposed; the alternative recombination pairs like against like. Do not add a free-form "put this team against that team" endpoint — it is a different feature with a different guard set. Swapping with a Bye moves the Bye instead, and the incoming bye Attendee must be on the majority Allegiance or the Round cannot be paired.
+
+## A Round Robin is read off a schedule derived from the Round 1 field
+`GenerateRoundPairings::pair()` branches on `pairing_format` before any ranking: a Round Robin never reaches the matcher. `RoundRobinSchedule` (circle method) gives Round k's Games and Byes from a field in id order. Round 1 reads the live field (Dropped left out), so Pair again on a Draft Round 1 takes in a newcomer; every later Round reads `roundOneField()`, the Attendees in Round 1's Games, Byes included. Nothing about the schedule is stored (ADR 0007) — do not add a schedule table, and do not read later Rounds from the live field, or one entry slipped in after Round 1 reshuffles every Round still to come. Generating past `RoundRobinSchedule::length()` is refused (`CannotGeneratePairings::scheduleComplete()`), after the `round_count` ceiling check. Tables follow schedule order, not rank. `SwapRoundPairings` refuses a Round Robin outright (`CannotSwapPairing::followsSchedule()`).
+
+The field is fixed once Round 1 is Live: `Event::fieldIsFixed()` refuses entry for Organisers too, in `EventPolicy::register` and again under `RegisterAttendee`'s transaction (`ensureFieldIsOpen()`). `Event::plannedRoundCount()` gives the schedule's length (or a smaller `round_count`) from the Round 1 field size, null before Round 1 exists, and is sent as `round_count` on the single-Event read.

@@ -3,6 +3,7 @@
 namespace App\Actions\Events;
 
 use App\Enums\Allegiance;
+use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
 use App\Enums\SortDirection;
 use App\Exceptions\CannotGeneratePairings;
@@ -12,16 +13,18 @@ use App\Models\EventAttendee;
 use App\Models\EventScoreType;
 use App\Models\Round;
 use App\Services\HungarianMatcher;
+use App\Services\RoundRobinSchedule;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Pair the next Round of an Event and leave it in Draft for review.
  *
- * The field is divided into two sides and matched across them, so the problem
- * is bipartite and exactly solvable. Where the Event opposes Allegiances the
- * sides are the Allegiances themselves; otherwise the ranked field is folded
- * in half.
+ * A Round Robin follows its schedule, derived afresh from the Round 1 field
+ * every time (ADR 0007). Swiss is matched: the field is divided into two
+ * sides and matched across them, so the problem is bipartite and exactly
+ * solvable. Where the Event opposes Allegiances the sides are the Allegiances
+ * themselves; otherwise the ranked field is folded in half.
  */
 class GenerateRoundPairings
 {
@@ -103,6 +106,10 @@ class GenerateRoundPairings
     {
         $this->guardTheRoundBefore($event, $roundNumber);
 
+        if ($event->pairing_format === PairingFormat::RoundRobin) {
+            return $this->pairRoundRobin($event, $roundNumber, $existing);
+        }
+
         $rankingScoreTypes = $this->rankingScoreTypes($event);
         $totals = $this->scoreTotals($event);
 
@@ -125,7 +132,57 @@ class GenerateRoundPairings
             $pairs[] = [$attendee, $sideB[$assignment[$index]]];
         }
 
-        return $this->persist($event, $roundNumber, $existing, $ranked, $pairs, $byes);
+        return $this->persist($event, $roundNumber, $existing, $this->inTableOrder($ranked, $pairs), $byes);
+    }
+
+    /**
+     * Round $roundNumber of the schedule the Round 1 field yields.
+     *
+     * Standings play no part: who meets whom was settled the moment Round 1
+     * fixed the field, so every Round is read off the same schedule, and
+     * pairing one again re-derives the same Games.
+     *
+     * @throws CannotGeneratePairings
+     */
+    private function pairRoundRobin(Event $event, int $roundNumber, ?Round $existing): Round
+    {
+        $field = $roundNumber === 1
+            ? $event->attendees()->whereNull('dropped_at')->orderBy('id')->sharedLock()->get()
+            : $this->roundOneField($event);
+
+        if ($field->count() < 2) {
+            throw CannotGeneratePairings::tooFewAttendees();
+        }
+
+        $schedule = new RoundRobinSchedule($field->all());
+
+        if ($roundNumber > $schedule->length()) {
+            throw CannotGeneratePairings::scheduleComplete();
+        }
+
+        ['pairs' => $pairs, 'byes' => $byes] = $schedule->round($roundNumber);
+
+        return $this->persist($event, $roundNumber, $existing, $pairs, $byes);
+    }
+
+    /**
+     * Everyone Round 1 placed, Byes included, in id order: the field the whole
+     * schedule is derived from, whoever has entered or dropped since.
+     *
+     * @return Collection<int, EventAttendee>
+     */
+    private function roundOneField(Event $event): Collection
+    {
+        return $event->attendees()
+            ->whereIn('id', DB::table('game_attendee')
+                ->join('games', 'games.id', '=', 'game_attendee.game_id')
+                ->join('rounds', 'rounds.id', '=', 'games.round_id')
+                ->where('rounds.event_id', $event->getKey())
+                ->where('rounds.number', 1)
+                ->select('game_attendee.event_attendee_id'))
+            ->orderBy('id')
+            ->sharedLock()
+            ->get();
     }
 
     /**
@@ -492,13 +549,13 @@ class GenerateRoundPairings
 
     /**
      * Table one is the top of the field, so Games are numbered by the best rank
-     * they contain. Byes hold no table.
+     * they contain.
      *
      * @param  Collection<int, EventAttendee>  $ranked
      * @param  list<array{EventAttendee, EventAttendee}>  $pairs
-     * @param  list<EventAttendee>  $byes
+     * @return list<array{EventAttendee, EventAttendee}>
      */
-    private function persist(Event $event, int $roundNumber, ?Round $existing, Collection $ranked, array $pairs, array $byes): Round
+    private function inTableOrder(Collection $ranked, array $pairs): array
     {
         $positionOf = [];
 
@@ -509,6 +566,17 @@ class GenerateRoundPairings
         usort($pairs, fn (array $a, array $b): int => min($positionOf[$a[0]->id], $positionOf[$a[1]->id])
             <=> min($positionOf[$b[0]->id], $positionOf[$b[1]->id]));
 
+        return $pairs;
+    }
+
+    /**
+     * Games take tables in the order given. Byes hold no table.
+     *
+     * @param  list<array{EventAttendee, EventAttendee}>  $pairs  in table order
+     * @param  list<EventAttendee>  $byes
+     */
+    private function persist(Event $event, int $roundNumber, ?Round $existing, array $pairs, array $byes): Round
+    {
         $round = $existing ?? $event->rounds()->create([
             'number' => $roundNumber,
             'status' => RoundStatus::Draft,

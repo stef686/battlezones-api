@@ -20,7 +20,7 @@ class RegenerateRoundController extends Controller
 {
     public function __construct(private GenerateRoundPairings $generatePairings) {}
 
-    #[Endpoint('Pair a Draft Round again', 'Organisers only, on the latest Round while it is a Draft with no results. Replaces its Games with a fresh Pairing of the field as it stands, leaving out Attendees Dropped since and including any added since. The Round keeps its id, number and schedule block. Refused with the same reasons as generation when the field cannot be paired, in which case the old Pairing is left exactly as it was.')]
+    #[Endpoint('Pair a Draft Round again', 'Organisers only, on the latest Round while it is a Draft with no results. Replaces its Games with a fresh Pairing of the field as it stands, leaving out Attendees Dropped since and including any added since. A Round Robin re-derives the same Games, except Round 1, whose field is read afresh. The Round keeps its id, number and schedule block. Refused with the same reasons as generation when the field cannot be paired, in which case the old Pairing is left exactly as it was.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('round_id', 'integer', 'The id of the round.', example: 1)]
     #[Response(['data' => [

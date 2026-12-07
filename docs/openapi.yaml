@@ -1340,7 +1340,7 @@ paths:
                   description: 'The Event Colour, as a lowercase #rrggbb hex. Left out or null for the platform colour. Editable later.'
                 pairing_format:
                   type: string
-                  description: 'How Rounds are paired. Only formats that are built are accepted: swiss, for now. It can never be changed.'
+                  description: 'How Rounds are paired. Only formats that are built are accepted: swiss or round_robin. It can never be changed.'
                 settings:
                   type: object
                   description: 'How the Event is played. Left out or null, it runs open-ended and Players need not pick a side.'
@@ -1350,7 +1350,7 @@ paths:
                       description: 'How many Rounds the Event runs, 1 to 20. Null for open-ended.'
                     requires_opposed_allegiance:
                       type: boolean
-                      description: 'Whether Players pick a side, and are paired against the other one.'
+                      description: 'Whether Players pick a side, and are paired against the other one. Refused for a round_robin, for now.'
                 score_types:
                   type: array
                   description: 'The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one.'
@@ -1527,6 +1527,10 @@ paths:
                       timezone_is_fixed:
                         type: boolean
                         description: "Whether the Event has a Schedule block, which fixes its timezone: every block's day is read in it."
+                      round_count:
+                        type: integer
+                        description: 'How many Rounds the Event will run. Null while not known: an open-ended Swiss Event, or a Round Robin before Round 1 has fixed its field.'
+                        nullable: true
                     required:
                       - attendee_size
                       - requires_allegiance
@@ -1534,6 +1538,7 @@ paths:
                       - is_full
                       - viewer
                       - timezone_is_fixed
+                      - round_count
       tags:
         - Events
       security: []
@@ -1886,6 +1891,15 @@ paths:
                                     type: string
         401:
           description: 'The request carries no valid token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        403:
+          description: 'A Round Robin whose Round 1 is Live: its field is fixed, for Organisers too.'
           content:
             application/json:
               schema:
@@ -2277,7 +2291,7 @@ paths:
     post:
       summary: 'Generate the next Round'
       operationId: generateTheNextRound
-      description: "Organisers only. Pairs the field into a new Draft Round. Rejected while the current Round is unpublished or has results outstanding, and once the Event's round count is reached."
+      description: "Organisers only. Pairs the field into a new Draft Round. A Round Robin follows its schedule, derived from the field Round 1 was paired from, rather than the Standings. Rejected while the current Round is unpublished or has results outstanding, once the Event's round count is reached, and once a Round Robin's schedule is complete."
       parameters: []
       responses:
         200:
@@ -6222,7 +6236,7 @@ paths:
     post:
       summary: 'Swap two Pairings'
       operationId: swapTwoPairings
-      description: 'Organisers only, on a Draft Round. Exchanges the same-allegiance side between two Games, or moves the Bye when one of them is a Bye. Table numbers stay with the Game, and rematch flags are recomputed.'
+      description: 'Organisers only, on a Draft Round. Exchanges the same-allegiance side between two Games, or moves the Bye when one of them is a Bye. Table numbers stay with the Game, and rematch flags are recomputed. Refused on a Round Robin, whose pairings follow its schedule.'
       parameters: []
       responses:
         200:
@@ -6345,7 +6359,7 @@ paths:
     post:
       summary: 'Pair a Draft Round again'
       operationId: pairADraftRoundAgain
-      description: 'Organisers only, on the latest Round while it is a Draft with no results. Replaces its Games with a fresh Pairing of the field as it stands, leaving out Attendees Dropped since and including any added since. The Round keeps its id, number and schedule block. Refused with the same reasons as generation when the field cannot be paired, in which case the old Pairing is left exactly as it was.'
+      description: 'Organisers only, on the latest Round while it is a Draft with no results. Replaces its Games with a fresh Pairing of the field as it stands, leaving out Attendees Dropped since and including any added since. A Round Robin re-derives the same Games, except Round 1, whose field is read afresh. The Round keeps its id, number and schedule block. Refused with the same reasons as generation when the field cannot be paired, in which case the old Pairing is left exactly as it was.'
       parameters: []
       responses:
         200:

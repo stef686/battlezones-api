@@ -3,6 +3,7 @@
 namespace App\Actions\Events;
 
 use App\Enums\Allegiance;
+use App\Enums\PairingFormat;
 use App\Exceptions\CannotSwapPairing;
 use App\Models\EventAttendee;
 use App\Models\Game;
@@ -46,6 +47,12 @@ class SwapRoundPairings
     {
         if (! $round->isDraft()) {
             throw CannotSwapPairing::roundNotDraft();
+        }
+
+        // Every Game is a slot in the schedule (ADR 0007): a swap would put
+        // two Attendees together a second time and keep another two apart.
+        if ($round->event->pairing_format === PairingFormat::RoundRobin) {
+            throw CannotSwapPairing::followsSchedule();
         }
 
         if ($first->is($second)) {

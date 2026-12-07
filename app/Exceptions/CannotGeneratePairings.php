@@ -30,6 +30,11 @@ class CannotGeneratePairings extends RuntimeException
         return new self("This Event is scheduled for {$roundCount} rounds, which have all been paired.");
     }
 
+    public static function scheduleComplete(): self
+    {
+        return new self('Every Attendee has met every other.');
+    }
+
     public static function tooFewAttendees(): self
     {
         return new self('There are too few Attendees to pair a Round.');

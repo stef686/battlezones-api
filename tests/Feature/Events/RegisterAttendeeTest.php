@@ -6,11 +6,15 @@ use App\Actions\Events\SendEventInvite;
 use App\Enums\Allegiance;
 use App\Enums\EventInviteRole;
 use App\Enums\EventOrganiserRole;
+use App\Enums\PairingFormat;
 use App\Enums\RegistrationMode;
+use App\Enums\RoundStatus;
+use App\Exceptions\EventFieldIsFixed;
 use App\Exceptions\EventIsFull;
 use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\Faction;
+use App\Models\Round;
 use App\Models\User;
 use App\Notifications\Events\EventInviteNotification;
 use Illuminate\Support\Facades\Notification;
@@ -344,4 +348,63 @@ test('a captain looking at a full event is told they may not register', function
         ->getJson(route('events.show', ['event' => $event->slug]))
         ->assertOk()
         ->assertJsonPath('data.viewer.permissions.register', false);
+});
+
+/**
+ * A singles Round Robin whose Round 1 is in the status given.
+ *
+ * @return array{0: Event, 1: Faction}
+ */
+function roundRobinUnderway(RoundStatus $roundOne): array
+{
+    [$event, $faction] = doublesEvent(['attendee_size' => 1, 'pairing_format' => PairingFormat::RoundRobin]);
+    Round::factory()->for($event)->create(['number' => 1, 'status' => $roundOne]);
+
+    return [$event, $faction];
+}
+
+test('nobody enters a round robin once round 1 is live, organisers included', function (bool $asOrganiser) {
+    Notification::fake();
+
+    [$event, $faction] = roundRobinUnderway(RoundStatus::Live);
+    $user = User::factory()->create();
+
+    if ($asOrganiser) {
+        $event->organisers()->attach($user, ['role' => EventOrganiserRole::Lead->value]);
+    }
+
+    $this->actingAs($user)
+        ->postJson(route('events.attendees.store', ['event' => $event->slug]), [
+            'players' => [['email' => $user->email, 'faction_id' => $faction->id]],
+        ])
+        ->assertForbidden()
+        ->assertJsonPath('message', "Round 1 is under way — a round robin can't take new entries.");
+
+    expect($event->attendees()->count())->toBe(0);
+})->with(['a player' => false, 'an organiser' => true]);
+
+test('a round robin still takes entries while round 1 is a draft', function () {
+    Notification::fake();
+
+    [$event, $faction] = roundRobinUnderway(RoundStatus::Draft);
+    $captain = User::factory()->create();
+
+    $this->actingAs($captain)
+        ->postJson(route('events.attendees.store', ['event' => $event->slug]), [
+            'players' => [['email' => $captain->email, 'faction_id' => $faction->id]],
+        ])
+        ->assertCreated();
+});
+
+test('the registration transaction refuses a round robin whose round 1 went live while it was in flight', function () {
+    [$event, $faction] = roundRobinUnderway(RoundStatus::Live);
+
+    $register = fn () => app(RegisterAttendee::class)->handle(
+        event: $event,
+        players: [['email' => 'late@example.com', 'faction_id' => $faction->id]],
+        registeredBy: User::factory()->create(),
+    );
+
+    expect($register)->toThrow(EventFieldIsFixed::class, 'round robin');
+    expect($event->attendees()->count())->toBe(0);
 });

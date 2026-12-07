@@ -9,7 +9,9 @@ use App\Enums\EventStatus;
 use App\Enums\PairingFormat;
 use App\Enums\PollType;
 use App\Enums\RegistrationMode;
+use App\Exceptions\EventFieldIsFixed;
 use App\Exceptions\EventIsDraft;
+use App\Services\RoundRobinSchedule;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -20,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * @property int $id
@@ -405,6 +408,29 @@ class Event extends Model
         }
     }
 
+    /**
+     * Whether the field can no longer change: a Round Robin once Round 1 is
+     * Live, because its schedule was derived from the field that Round fixed
+     * (ADR 0007). Organisers are no exception, unlike a full Event.
+     */
+    public function fieldIsFixed(): bool
+    {
+        return $this->pairing_format === PairingFormat::RoundRobin
+            && $this->rounds()->live()->where('number', 1)->exists();
+    }
+
+    /**
+     * Every way in calls this, beside `ensureIsNotDraft()`.
+     *
+     * @throws EventFieldIsFixed
+     */
+    public function ensureFieldIsOpen(): void
+    {
+        if ($this->fieldIsFixed()) {
+            throw EventFieldIsFixed::roundRobin();
+        }
+    }
+
     public function isLedBy(User $user): bool
     {
         return $this->organisers()
@@ -478,6 +504,37 @@ class Event extends Model
     public function rounds(): HasMany
     {
         return $this->hasMany(Round::class);
+    }
+
+    /**
+     * How many Rounds the Event will run, where that is known.
+     *
+     * Swiss runs to its round count, open-ended without one. A Round Robin
+     * runs its schedule, or the round count where that is smaller, but its
+     * schedule is only known once Round 1 has fixed the field (ADR 0007).
+     */
+    public function plannedRoundCount(): ?int
+    {
+        $roundCount = $this->settings->roundCount;
+
+        if ($this->pairing_format !== PairingFormat::RoundRobin) {
+            return $roundCount;
+        }
+
+        $fieldSize = DB::table('game_attendee')
+            ->join('games', 'games.id', '=', 'game_attendee.game_id')
+            ->join('rounds', 'rounds.id', '=', 'games.round_id')
+            ->where('rounds.event_id', $this->getKey())
+            ->where('rounds.number', 1)
+            ->count();
+
+        if ($fieldSize === 0) {
+            return null;
+        }
+
+        $scheduleLength = RoundRobinSchedule::lengthFor($fieldSize);
+
+        return $roundCount === null ? $scheduleLength : min($roundCount, $scheduleLength);
     }
 
     /**

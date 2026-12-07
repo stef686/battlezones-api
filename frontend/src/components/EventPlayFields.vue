@@ -8,10 +8,11 @@
  * are disabled and say they are coming soon, rather than being accepted and
  * paired as Swiss.
  */
-import { useId } from 'vue';
+import { computed, useId } from 'vue';
 
 import TextField from '@/components/TextField.vue';
-import { PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
+import type { PairingFormat } from '@/api/events';
+import { canOpposeAllegiances, PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
 
 withDefaults(defineProps<{
   errors?: FieldErrors;
@@ -24,6 +25,25 @@ const model = defineModel<EventPlay>({ required: true });
 function update<Field extends keyof EventPlay>(field: Field, value: EventPlay[Field]): void {
   model.value = { ...model.value, [field]: value };
 }
+
+/**
+ * A format that cannot oppose Allegiances turns the switch off as it is
+ * chosen, so the Event is never sent asking for both.
+ */
+function chooseFormat(format: PairingFormat): void {
+  model.value = {
+    ...model.value,
+    pairing_format: format,
+    requires_opposed_allegiance: canOpposeAllegiances(format) && model.value.requires_opposed_allegiance,
+  };
+}
+
+const allegianceAvailable = computed(() => canOpposeAllegiances(model.value.pairing_format));
+
+/** Empty means something different in a Round Robin, which has an end of its own. */
+const roundCountHint = computed(() => (model.value.pairing_format === 'round_robin'
+  ? 'Leave empty to play everyone once.'
+  : 'Leave empty to keep adding rounds until you finish.'));
 
 const formatName = useId();
 const allegianceId = useId();
@@ -53,7 +73,7 @@ const allegianceHintId = useId();
             :disabled="!format.available"
             :data-testid="`event-pairing-format-${format.value}`"
             class="size-4 shrink-0 border-border bg-background-2 text-primary focus:ring-primary disabled:opacity-50"
-            @change="update('pairing_format', format.value)"
+            @change="chooseFormat(format.value)"
           >
           <span class="flex-1">{{ format.label }}</span>
           <span
@@ -79,7 +99,7 @@ const allegianceHintId = useId();
       :model-value="model.round_count"
       label="Number of rounds"
       inputmode="numeric"
-      hint="Leave empty to keep adding rounds until you finish."
+      :hint="roundCountHint"
       testid="event-round-count"
       :errors="errors['settings.round_count']"
       @update:model-value="update('round_count', $event)"
@@ -97,7 +117,7 @@ const allegianceHintId = useId();
           :id="allegianceHintId"
           class="mt-1 text-sm text-muted-foreground"
         >
-          Each game is played between opposing sides.
+          {{ allegianceAvailable ? 'Each game is played between opposing sides.' : 'Not available for a round robin yet.' }}
         </p>
       </div>
 
@@ -109,12 +129,13 @@ const allegianceHintId = useId();
           type="checkbox"
           role="switch"
           :checked="model.requires_opposed_allegiance"
+          :disabled="!allegianceAvailable"
           :aria-describedby="allegianceHintId"
           data-testid="event-allegiance"
-          class="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+          class="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
           @change="update('requires_opposed_allegiance', ($event.target as HTMLInputElement).checked)"
         >
-        <span class="absolute inset-0 rounded-full bg-surface transition-colors duration-200 ease-in-out peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2" />
+        <span class="absolute inset-0 rounded-full bg-surface transition-colors duration-200 ease-in-out peer-disabled:opacity-50 peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2" />
         <span class="absolute start-0.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-switch shadow-xs transition-transform duration-200 ease-in-out peer-checked:translate-x-full" />
       </span>
     </div>

@@ -35,6 +35,10 @@ class RegisterAttendee
         $event->ensureIsNotDraft();
 
         return DB::transaction(function () use ($event, $players, $registeredBy, $name, $allegiance): EventAttendee {
+            // Read again here for the same reason as the place count: Round 1
+            // may have gone Live since the policy let this request through.
+            $event->ensureFieldIsOpen();
+
             // Inside the transaction and counted fresh: the policy check that
             // let this request through happened before the last place may have
             // gone, and an over-full Event cannot be paired. Organisers are
