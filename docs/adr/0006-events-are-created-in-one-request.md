@@ -24,9 +24,9 @@ is ever chosen. That asymmetry is the point, not an oversight:
 - **`slug`** is chosen by the Organiser (pre-filled from the name), lowercase letters, digits and
   hyphens, unique, with a short reserved list (`new`, `create`, …) so it cannot shadow the SPA's own
   routes. It is permanent from the moment it exists, so the wizard warns before submit.
-- **`pairing_format`** is limited to formats `PairingFormat::isAvailable()` reports as built. Only
-  Swiss is today; Round Robin, Knockout and Random (#167, #168, #169) are shown as coming soon
-  rather than accepted and silently paired as Swiss.
+- **`pairing_format`** is limited to formats `PairingFormat::isAvailable()` reports as built. Swiss
+  was the only one at first; Round Robin followed (#167, ADR 0007). Knockout and Random (#168,
+  #169) are shown as coming soon rather than accepted and silently paired as Swiss.
 - **`status`** is not accepted at all. An Event is always created Draft; going public is its own
   transition (#165).
 

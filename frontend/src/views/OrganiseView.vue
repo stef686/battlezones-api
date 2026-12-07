@@ -106,11 +106,14 @@ const roundState = computed(() => {
     return 'Nothing being played';
   }
 
+  const roundCount = event.value?.round_count ?? null;
+  const progress = roundCount === null ? title(live.value) : `${title(live.value)} of ${roundCount}`;
+
   if (outstanding.value.length === 0) {
-    return `${title(live.value)} · all reported`;
+    return `${progress} · all reported`;
   }
 
-  return `${title(live.value)} · ${outstanding.value.length} to go`;
+  return `${progress} · ${outstanding.value.length} to go`;
 });
 
 const problem = ref<string | null>(null);

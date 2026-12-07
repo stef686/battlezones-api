@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Allegiance;
+use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
 use App\Models\Event;
 use App\Models\EventAttendee;
@@ -267,4 +268,23 @@ test('two byes have nothing to exchange', function () {
             'game_ids' => [$first->id, $second->id],
         ])
         ->assertStatus(422);
+});
+
+test('a round robin refuses swaps, because its pairings follow its schedule', function () {
+    $event = pairableEvent();
+    $event->update(['pairing_format' => PairingFormat::RoundRobin]);
+    EventAttendee::factory()->count(4)->for($event)->withMember()->create();
+
+    $round = generatePairings($event);
+    [$first, $second] = $round->games()->orderBy('table_number')->get()->all();
+    $before = pairingsOf($round);
+
+    $this->actingAs(organiserOf($event))
+        ->postJson(route('events.rounds.swap', ['event' => $event->slug, 'round' => $round->id]), [
+            'game_ids' => [$first->id, $second->id],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('message', "A round robin's pairings follow its schedule.");
+
+    expect(pairingsOf($round))->toBe($before);
 });

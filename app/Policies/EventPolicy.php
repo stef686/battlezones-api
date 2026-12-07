@@ -3,9 +3,11 @@
 namespace App\Policies;
 
 use App\Enums\RegistrationMode;
+use App\Exceptions\EventFieldIsFixed;
 use App\Models\Event;
 use App\Models\EventInvite;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 class EventPolicy
 {
@@ -34,10 +36,15 @@ class EventPolicy
      * Whether this Player may enter the Event.
      *
      * Organisers are never shut out: registering a straggler on the day, after
-     * entry has closed, is a normal part of running an event.
+     * entry has closed, is a normal part of running an event. A fixed field is
+     * the exception, because nobody can be fitted into it.
      */
-    public function register(User $user, Event $event): bool
+    public function register(User $user, Event $event): Response|bool
     {
+        if ($event->fieldIsFixed()) {
+            return Response::deny(EventFieldIsFixed::roundRobin()->getMessage());
+        }
+
         if ($event->isOrganisedBy($user)) {
             return true;
         }

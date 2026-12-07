@@ -21,6 +21,11 @@ class CannotSwapPairing extends RuntimeException
         return new self('This Round is live, so its pairings can no longer be swapped.');
     }
 
+    public static function followsSchedule(): self
+    {
+        return new self("A round robin's pairings follow its schedule.");
+    }
+
     public static function sameGame(): self
     {
         return new self('A Game has to be swapped with a different Game.');

@@ -1,0 +1,190 @@
+<?php
+
+use App\Actions\Events\GenerateRoundPairings;
+use App\Actions\Events\StoreGameScores;
+use App\Enums\PairingFormat;
+use App\Enums\RoundStatus;
+use App\Exceptions\CannotGeneratePairings;
+use App\Models\Event;
+use App\Models\EventAttendee;
+use App\Models\Game;
+use App\Models\Round;
+
+/**
+ * A Round Robin Event ranked on Match Points, then Victory Points.
+ *
+ * @param  array<string, mixed>  $settings
+ */
+function roundRobinEvent(int $fieldSize, array $settings = []): Event
+{
+    $event = pairableEvent($settings);
+    $event->update(['pairing_format' => PairingFormat::RoundRobin]);
+
+    EventAttendee::factory()->count($fieldSize)->for($event)->withMember()->create();
+
+    return $event;
+}
+
+/**
+ * Publish a Round and draw every Game in it, so the next can be paired.
+ */
+function playOut(Round $round): void
+{
+    $round->update(['status' => RoundStatus::Live]);
+    $victoryPoints = $round->event->scoreTypes()->where('slug', 'victory-points')->sole();
+
+    $round->games()->where('is_bye', false)->with('attendees')->get()
+        ->each(fn (Game $game) => app(StoreGameScores::class)->execute(
+            $game,
+            $game->attendees->mapWithKeys(fn (EventAttendee $attendee): array => [
+                $attendee->id => [$victoryPoints->id => 15],
+            ])->all(),
+        ));
+}
+
+/**
+ * Pair and play every Round of the schedule, returning each Round's Games.
+ *
+ * @return list<Round>
+ */
+function playSchedule(Event $event, int $rounds): array
+{
+    $played = [];
+
+    for ($number = 1; $number <= $rounds; $number++) {
+        $round = generatePairings($event);
+        playOut($round);
+        $played[] = $round;
+    }
+
+    return $played;
+}
+
+test('in an even field every attendee meets every other exactly once', function () {
+    $event = roundRobinEvent(6);
+
+    $meetings = collect(playSchedule($event, 5))
+        ->flatMap(fn (Round $round): array => pairingsOf($round))
+        ->map(fn (array $pair): string => implode('-', $pair));
+
+    expect($meetings)->toHaveCount(15)
+        ->and($meetings->unique())->toHaveCount(15);
+});
+
+test('in an odd field every attendee meets every other once and sits out exactly one round', function () {
+    $event = roundRobinEvent(5);
+
+    $rounds = playSchedule($event, 5);
+
+    $meetings = collect($rounds)
+        ->flatMap(fn (Round $round): array => $round->games()->where('is_bye', false)->get()->map(
+            fn (Game $game): string => $game->attendees()->orderBy('event_attendees.id')->pluck('event_attendees.id')->implode('-'),
+        )->all());
+
+    $byes = collect($rounds)->map(
+        fn (Round $round): array => $round->games()->where('is_bye', true)->with('attendees')->get()
+            ->flatMap(fn (Game $game) => $game->attendees->pluck('id'))->all(),
+    );
+
+    expect($meetings)->toHaveCount(10)
+        ->and($meetings->unique())->toHaveCount(10)
+        ->and($byes->every(fn (array $sittingOut): bool => count($sittingOut) === 1))->toBeTrue()
+        ->and($byes->flatten()->unique()->sort()->values()->all())
+        ->toBe($event->attendees()->orderBy('id')->pluck('id')->all());
+});
+
+test('pairing a round again re-derives the same games', function () {
+    $event = roundRobinEvent(6);
+    playSchedule($event, 1);
+
+    $round = generatePairings($event);
+    $before = pairingsOf($round);
+
+    $again = app(GenerateRoundPairings::class)->regenerate($round);
+
+    expect(pairingsOf($again))->toBe($before);
+});
+
+test('pairing ignores the standings', function () {
+    $event = roundRobinEvent(4);
+    $first = generatePairings($event);
+    playOut($first);
+
+    // The same field always yields the same schedule, so Round 2 is what a
+    // fresh field of the same entrants would be given whoever won Round 1.
+    $round = generatePairings($event);
+    [$a, $b, $c, $d] = $event->attendees()->orderBy('id')->pluck('id')->all();
+
+    expect(pairingsOf($first))->toBe([[$a, $d], [$b, $c]])
+        ->and(pairingsOf($round))->toBe([[$a, $c], [$b, $d]]);
+});
+
+test('generating past the end of the schedule is refused', function () {
+    $event = roundRobinEvent(4);
+    playSchedule($event, 3);
+
+    expect(fn () => generatePairings($event))
+        ->toThrow(CannotGeneratePairings::class, 'Every Attendee has met every other.');
+
+    expect($event->rounds()->count())->toBe(3);
+});
+
+test('a smaller round count stops part way through the schedule', function () {
+    $event = roundRobinEvent(6, ['round_count' => 2]);
+    playSchedule($event, 2);
+
+    expect(fn () => generatePairings($event))
+        ->toThrow(CannotGeneratePairings::class, 'scheduled for 2 rounds');
+});
+
+test('an attendee who enters while round 1 is a draft is taken in when it is paired again', function () {
+    $event = roundRobinEvent(4);
+    $round = generatePairings($event);
+
+    $newcomer = EventAttendee::factory()->for($event)->withMember()->create();
+
+    $again = app(GenerateRoundPairings::class)->regenerate($round);
+
+    expect($again->games()->whereHas('attendees', fn ($query) => $query->whereKey($newcomer->id))->exists())->toBeTrue();
+});
+
+test('later rounds follow the round 1 field', function () {
+    $event = roundRobinEvent(4);
+    playSchedule($event, 1);
+
+    // Entries are closed by now; one slipped in by the back door is not in
+    // the schedule Round 1 fixed.
+    $straggler = EventAttendee::factory()->for($event)->withMember()->create();
+
+    $round = generatePairings($event);
+
+    expect($round->games()->count())->toBe(2)
+        ->and(collect(pairingsOf($round))->flatten())->not->toContain($straggler->id);
+});
+
+test('the event says how many rounds it will run once round 1 has fixed the field', function (?int $roundCount, int $fieldSize, ?int $expectedBefore, int $expectedAfter) {
+    $event = roundRobinEvent($fieldSize, ['round_count' => $roundCount]);
+    $organiser = organiserOf($event);
+
+    $this->actingAs($organiser)
+        ->getJson(route('events.show', ['event' => $event->slug]))
+        ->assertJsonPath('data.round_count', $expectedBefore);
+
+    generatePairings($event);
+
+    $this->actingAs($organiser)
+        ->getJson(route('events.show', ['event' => $event->slug]))
+        ->assertJsonPath('data.round_count', $expectedAfter);
+})->with([
+    'the whole schedule of an even field' => [null, 6, null, 5],
+    'the whole schedule of an odd field' => [null, 5, null, 5],
+    'a smaller round count' => [3, 6, null, 3],
+]);
+
+test('a swiss event says the round count it was given', function () {
+    $event = pairableEvent(['round_count' => 4]);
+
+    $this->actingAs(organiserOf($event))
+        ->getJson(route('events.show', ['event' => $event->slug]))
+        ->assertJsonPath('data.round_count', 4);
+});

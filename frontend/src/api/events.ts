@@ -49,6 +49,12 @@ export interface EventSummary {
      * single Event read for its viewer, never on a listing.
      */
     timezone_is_fixed?: boolean;
+    /**
+     * How many Rounds the Event will run, null while that is not known:
+     * open-ended Swiss, or a Round Robin before Round 1 fixes its field.
+     * Sent with a single Event read for its viewer, never on a listing.
+     */
+    round_count?: number | null;
     registration_closes_at: string | null;
     attendees_count?: number;
     is_full: boolean;
@@ -72,7 +78,7 @@ export interface EventSummary {
  * block and no documents: every row is the viewer's to run, and the row
  * leads to the hub, which reads the Event in full.
  */
-export type OrganisedEvent = Omit<EventSummary, 'viewer' | 'documents' | 'timezone_is_fixed'>;
+export type OrganisedEvent = Omit<EventSummary, 'viewer' | 'documents' | 'timezone_is_fixed' | 'round_count'>;
 
 export interface EventDocument {
     id: number;

@@ -19,7 +19,7 @@ class GenerateRoundController extends Controller
 {
     public function __construct(private GenerateRoundPairings $generatePairings) {}
 
-    #[Endpoint('Generate the next Round', "Organisers only. Pairs the field into a new Draft Round. Rejected while the current Round is unpublished or has results outstanding, and once the Event's round count is reached.")]
+    #[Endpoint('Generate the next Round', "Organisers only. Pairs the field into a new Draft Round. A Round Robin follows its schedule, derived from the field Round 1 was paired from, rather than the Standings. Rejected while the current Round is unpublished or has results outstanding, once the Event's round count is reached, and once a Round Robin's schedule is complete.")]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[Response(['data' => [
         'id' => 4,
