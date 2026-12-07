@@ -15,16 +15,18 @@
  * preview. The safe-area inset is the header's own: the background runs under
  * the status bar, and only the type clears it.
  *
- * A Draft or Cancelled Event is read only by its Organisers, so the notice
- * that says so needs no viewer check: anyone else never gets this far. It is
- * amber, never the Event Colour, because it is about the Event's state and an
- * Organiser's own colour could make it vanish into the header.
+ * A Draft is read only by its Organisers, so the notice that says so needs
+ * no viewer check: anyone else never gets this far. A Cancelled Event is read
+ * by anyone holding its link, and its notice is for all of them: when it was
+ * called off, and why if the Lead said. Either is amber, never the Event
+ * Colour, because it is about the Event's state and an Organiser's own colour
+ * could make it vanish into the header.
  */
 import { useQuery } from '@tanstack/vue-query';
 import { computed } from 'vue';
 
 import { useApiClient } from '@/api';
-import { type EventStatus, fetchEvent } from '@/api/events';
+import { fetchEvent } from '@/api/events';
 import { keys } from '@/api/keys';
 import EventHeaderSurface from '@/components/EventHeaderSurface.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
@@ -40,12 +42,22 @@ const { data: event } = useQuery({
   retry: false,
 });
 
-const hiddenNotices: Partial<Record<EventStatus, string>> = {
-  draft: 'Draft — only Organisers can see this event',
-  cancelled: 'Cancelled — only Organisers can see this event',
-};
+const statusNotice = computed((): string | null => {
+  if (event.value?.status === 'draft') {
+    return 'Draft — only Organisers can see this event';
+  }
 
-const visibilityNotice = computed(() => (event.value ? hiddenNotices[event.value.status] ?? null : null));
+  if (event.value?.status === 'cancelled') {
+    // Read on the hall's clock, as every other date of the Event is.
+    const on = formatDateRange(event.value.cancelled_at, null, event.value.timezone);
+
+    return on === '' ? 'Cancelled' : `Cancelled on ${on}`;
+  }
+
+  return null;
+});
+
+const cancellationReason = computed(() => (event.value?.status === 'cancelled' ? event.value.cancellation_reason : null));
 
 const dates = computed(() => formatDateRange(event.value?.starts_at ?? null, event.value?.ends_at ?? null));
 </script>
@@ -62,7 +74,7 @@ const dates = computed(() => formatDateRange(event.value?.starts_at ?? null, eve
     :banner="event.banner"
   >
     <template
-      v-if="visibilityNotice"
+      v-if="statusNotice"
       #notice
     >
       <StatusBadge
@@ -70,8 +82,15 @@ const dates = computed(() => formatDateRange(event.value?.starts_at ?? null, eve
         data-testid="event-header-visibility"
         class="mb-2 self-start bg-background-2/80"
       >
-        {{ visibilityNotice }}
+        {{ statusNotice }}
       </StatusBadge>
+      <p
+        v-if="cancellationReason"
+        data-testid="event-header-cancellation-reason"
+        class="mb-2 max-w-prose self-start rounded-md border border-warning/40 bg-background-2/80 px-2.5 py-1 text-xs text-warning"
+      >
+        {{ cancellationReason }}
+      </p>
     </template>
   </EventHeaderSurface>
 </template>

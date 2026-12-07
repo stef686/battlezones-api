@@ -18,10 +18,18 @@ export interface EventViewer {
          * Event read only.
          */
         unpublish?: boolean;
+        /**
+         * Whether the Event can be called off right now: the Lead's call,
+         * while it is Published or Active. Sent on a single Event read only.
+         */
+        cancel?: boolean;
     };
 }
 
-/** Where an Event is in its life. Draft and Cancelled are seen only by its Organisers. */
+/**
+ * Where an Event is in its life. A Draft is seen only by its Organisers; a
+ * Cancelled Event is opened by anyone holding its link, but never listed.
+ */
 export type EventStatus = 'draft' | 'published' | 'active' | 'completed' | 'cancelled';
 
 /** An Event's Banner in both normalised sizes: `small` for lists and phones, `large` for wide headers. */
@@ -36,6 +44,10 @@ export interface EventSummary {
     slug: string;
     description: string | null;
     status: EventStatus;
+    /** When the Lead called the Event off. Null unless it is Cancelled. */
+    cancelled_at: string | null;
+    /** Why, if the Lead said. Shown to everyone in the Event header. */
+    cancellation_reason: string | null;
     starts_at: string | null;
     ends_at: string | null;
     max_attendees: number | null;
@@ -311,6 +323,17 @@ export function publishEvent(client: ApiClient, slug: string): Promise<EventSumm
  */
 export function unpublishEvent(client: ApiClient, slug: string): Promise<EventSummary> {
     return client.delete<{ data: EventSummary }>(`${eventPath(slug)}/publish`).then((response) => response.data);
+}
+
+/**
+ * Call a Published or Active Event off, optionally saying why. Final: the
+ * API has no un-cancel. A blank reason is sent as none.
+ */
+export function cancelEvent(client: ApiClient, slug: string, reason: string): Promise<EventSummary> {
+    const trimmed = reason.trim();
+
+    return client.post<{ data: EventSummary }>(`${eventPath(slug)}/cancel`, { reason: trimmed === '' ? null : trimmed })
+        .then((response) => response.data);
 }
 
 /**

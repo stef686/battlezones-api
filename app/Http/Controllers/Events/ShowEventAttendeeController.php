@@ -15,7 +15,7 @@ use Knuckles\Scribe\Attributes\UrlParam;
 #[Group('Events', 'APIs for Events')]
 class ShowEventAttendeeController extends Controller
 {
-    #[Endpoint('Show Event Attendee', 'Attendee detail. A Draft or Cancelled Event answers 404 to everyone but its Organisers.')]
+    #[Endpoint('Show Event Attendee', 'Attendee detail. A Draft Event answers 404 to everyone but its Organisers.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('id', 'integer', 'The id of the attendee.', example: 1)]
     #[ResponseFromApiResource(EventAttendeeDetailResource::class, model: EventAttendee::class)]

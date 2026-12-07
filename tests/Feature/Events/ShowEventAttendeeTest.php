@@ -90,7 +90,7 @@ test('it returns 404 for non-publicly-visible events', function (string $state) 
 
     $this->getJson(route('events.attendees.show', ['event' => $event->slug, 'attendee' => $attendee->id]))
         ->assertNotFound();
-})->with(['draft', 'cancelled']);
+})->with(['draft']);
 
 test('it returns 404 for a nonexistent attendee id', function () {
     $event = Event::factory()->published()->create();

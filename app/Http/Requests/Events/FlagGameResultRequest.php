@@ -33,7 +33,7 @@ class FlagGameResultRequest extends FormRequest
         $event = $this->event();
         $game = $this->game();
 
-        abort_unless($event->status->hasRoundsVisible(), 404);
+        abort_unless($event->status->takesResults(), 404);
         abort_unless($game->round->event_id === $event->getKey(), 404);
 
         abort_unless($game->hasResult(), 422, 'There is no result on this game to flag.');

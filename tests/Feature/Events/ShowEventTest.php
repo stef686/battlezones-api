@@ -37,11 +37,22 @@ test('it returns 404 for a draft event', function () {
     $this->getJson(route('events.show', $event))->assertNotFound();
 });
 
-test('it returns 404 for a cancelled event', function () {
-    $event = Event::factory()->cancelled()->create();
+test('anyone holding the link opens a cancelled event, and reads when and why it was called off', function (bool $signedIn) {
+    $event = Event::factory()->cancelled()->create([
+        'cancelled_at' => '2026-09-01 10:00:00',
+        'cancellation_reason' => 'The venue flooded.',
+    ]);
 
-    $this->getJson(route('events.show', $event))->assertNotFound();
-});
+    if ($signedIn) {
+        $this->actingAs(User::factory()->create());
+    }
+
+    $this->getJson(route('events.show', $event))
+        ->assertSuccessful()
+        ->assertJsonPath('data.status', 'cancelled')
+        ->assertJsonPath('data.cancelled_at', '2026-09-01T10:00:00Z')
+        ->assertJsonPath('data.cancellation_reason', 'The venue flooded.');
+})->with(['a guest' => false, 'any user' => true]);
 
 test('an Organiser reads their own Event before it is public', function (string $status) {
     $event = Event::factory()->create(['status' => $status]);
@@ -51,7 +62,7 @@ test('an Organiser reads their own Event before it is public', function (string 
         ->assertSuccessful()
         ->assertJsonPath('data.status', $status)
         ->assertJsonPath('data.viewer.is_organiser', true);
-})->with(['draft', 'cancelled']);
+})->with(['draft']);
 
 test('a Player of an Event that is not public still finds nothing', function (string $status) {
     $event = Event::factory()->create(['status' => $status]);
@@ -61,7 +72,7 @@ test('a Player of an Event that is not public still finds nothing', function (st
     $this->actingAs($player)
         ->getJson(route('events.show', $event))
         ->assertNotFound();
-})->with(['draft', 'cancelled']);
+})->with(['draft']);
 
 test('it returns 404 for a non-existent slug', function () {
     $this->getJson(route('events.show', 'does-not-exist'))->assertNotFound();

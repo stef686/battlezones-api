@@ -28,7 +28,7 @@ class ListEventsRequest extends FormRequest
                 new Enum(EventStatus::class),
                 function (string $attribute, mixed $value, \Closure $fail): void {
                     $status = EventStatus::tryFrom((string) $value);
-                    if ($status !== null && ! $status->isPubliclyVisible()) {
+                    if ($status !== null && ! $status->isListed()) {
                         $fail('The selected status is not available.');
                     }
                 },

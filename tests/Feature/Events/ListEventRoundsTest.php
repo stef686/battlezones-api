@@ -21,7 +21,7 @@ test('it returns 404 for events without rounds visibility', function (string $st
 
     $this->getJson(route('events.rounds.index', ['event' => $event->slug]))
         ->assertNotFound();
-})->with(['draft', 'published', 'cancelled']);
+})->with(['draft', 'published']);
 
 test('it returns rounds ordered by number for an active event', function () {
     $event = Event::factory()->active()->create();

@@ -17,7 +17,7 @@ use Knuckles\Scribe\Attributes\UrlParam;
 #[Group('Events', 'APIs for Events')]
 class ListEventAttendeesController extends Controller
 {
-    #[Endpoint('List Event Attendees', 'Paginated list of attendees for an event. A Draft or Cancelled Event answers 404 to everyone but its Organisers.')]
+    #[Endpoint('List Event Attendees', 'Paginated list of attendees for an event. A Draft Event answers 404 to everyone but its Organisers.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[ResponseFromApiResource(EventAttendeeResource::class, model: EventAttendee::class, paginate: 15)]
     public function __invoke(ListEventAttendeesRequest $request, Event $event): AnonymousResourceCollection

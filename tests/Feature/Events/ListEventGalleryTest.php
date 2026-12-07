@@ -32,7 +32,7 @@ test('it returns 404 for non-publicly-visible events', function (string $state) 
 
     $this->getJson(route('events.gallery.index', ['event' => $event->slug]))
         ->assertNotFound();
-})->with(['draft', 'cancelled']);
+})->with(['draft']);
 
 test('it includes reaction counts', function () {
     $event = Event::factory()->published()->create();

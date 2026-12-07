@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Events\CancelEventController;
 use App\Http\Controllers\Events\ClaimInviteController;
 use App\Http\Controllers\Events\CloseEventPollController;
 use App\Http\Controllers\Events\DeleteAttendeeAvatarController;
@@ -160,6 +161,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::patch('events/{event:slug}', UpdateEventController::class)->name('events.update');
     Route::post('events/{event:slug}/publish', PublishEventController::class)->name('events.publish');
     Route::delete('events/{event:slug}/publish', UnpublishEventController::class)->name('events.unpublish');
+    Route::post('events/{event:slug}/cancel', CancelEventController::class)->name('events.cancel');
 
     // Multipart, and so a route of its own: PHP does not populate uploaded
     // files for a PATCH body. See docs/adr/0003.
