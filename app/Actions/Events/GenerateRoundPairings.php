@@ -160,9 +160,42 @@ class GenerateRoundPairings
             throw CannotGeneratePairings::scheduleComplete();
         }
 
-        ['pairs' => $pairs, 'byes' => $byes] = $schedule->round($roundNumber);
+        ['pairs' => $pairs, 'byes' => $byes] = $this->withoutTheDropped($schedule->round($roundNumber));
 
         return $this->persist($event, $roundNumber, $existing, $pairs, $byes);
+    }
+
+    /**
+     * A scheduled Round with the Dropped taken out of it: the opponent each
+     * one leaves stranded takes a Bye in its place, a win like any other, and
+     * a Bye the schedule gave a Dropped Attendee goes to nobody.
+     *
+     * Read from `dropped_at` as it stands each time a Round is paired, so an
+     * un-Drop puts the Attendee back in its slots from the next Round paired,
+     * and pairing a Draft again picks up either (#275).
+     *
+     * @param  array{pairs: list<array{EventAttendee, EventAttendee}>, byes: list<EventAttendee>}  $scheduled
+     * @return array{pairs: list<array{EventAttendee, EventAttendee}>, byes: list<EventAttendee>}
+     */
+    private function withoutTheDropped(array $scheduled): array
+    {
+        $pairs = [];
+        $byes = array_values(array_filter(
+            $scheduled['byes'],
+            fn (EventAttendee $attendee): bool => ! $attendee->isDropped(),
+        ));
+
+        foreach ($scheduled['pairs'] as $pair) {
+            $staying = array_values(array_filter($pair, fn (EventAttendee $attendee): bool => ! $attendee->isDropped()));
+
+            match (count($staying)) {
+                2 => $pairs[] = $pair,
+                1 => $byes[] = $staying[0],
+                default => null,
+            };
+        }
+
+        return ['pairs' => $pairs, 'byes' => $byes];
     }
 
     /**

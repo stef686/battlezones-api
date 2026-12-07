@@ -38,5 +38,13 @@ Games, Byes included — and writes only that Round's Games.
   field to give the schedule's length, or `round_count` where that is smaller; before Round 1 it is
   null. `round_count` remains an optional ceiling: a smaller one stops part way through, and
   generating past the schedule's end is refused with "Every Attendee has met every other."
+- **A Drop is applied to the derived Round, never to the schedule.** The schedule keeps every
+  Attendee of the Round 1 field, Dropped or not, so nobody else's slots move. When Round k is
+  paired, each scheduled Game with a Dropped Attendee becomes a Bye for the opponent it strands
+  (Match Points awarded on generation, as for any Bye), and a Bye the schedule gave a Dropped
+  Attendee goes to nobody, so a Round may hold several Byes. `dropped_at` is read each time a Round
+  is paired, so an un-Drop restores the Attendee's slots from the next Round paired, and pairing a
+  Draft again picks up a Drop or un-Drop made since. Rounds already generated are not touched (#277
+  extends this to Live Rounds without results).
 - Later slices extend the derivation rather than replace it: a Round Robin played past its
-  schedule (#274), Drops giving the stranded opponent a Bye (#275), and opposed Allegiances (#276).
+  schedule (#274) and opposed Allegiances (#276).
