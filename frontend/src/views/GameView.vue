@@ -22,7 +22,7 @@ import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import { fetchEvent } from '@/api/events';
 import { keys } from '@/api/keys';
-import { fetchGame, type GameAttendee, type GameMember } from '@/api/results';
+import { acceptsFirstResult, fetchGame, type GameAttendee, type GameMember } from '@/api/results';
 import { roundTitle, tableLabel } from '@/api/rounds';
 import GameScoreTable from '@/components/GameScoreTable.vue';
 import TabStrip from '@/components/TabStrip.vue';
@@ -49,8 +49,14 @@ const { data: game, isPending, error } = useQuery({
   retry: false,
 });
 
-/** Whether this reader runs the Event, and so may enter or correct the Result. */
-const mayOrganise = computed(() => event.value?.viewer?.permissions.organise === true);
+
+/**
+ * Whether to offer this reader the Result screen: an Organiser, on a Game the
+ * API would take a first Result for. Correcting one from there is #252.
+ */
+const mayEnterResult = computed(() => event.value?.viewer?.permissions.organise === true
+  && game.value !== undefined
+  && acceptsFirstResult(game.value, event.value?.status));
 
 // A Game in a Draft Round and one that does not exist both answer 404 here.
 const missing = computed(() => error.value instanceof ApiError && error.value.kind === 'not_found');
@@ -145,16 +151,16 @@ function isRevealed(member: GameMember): boolean {
               Finished
             </span>
 
-            <!-- Offered on the permission the API sent, never hidden with CSS:
-                 a Player has no Result to enter here. -->
+            <!-- Offered on the permission the API sent, never hidden with CSS,
+                 and only while the API would take the Result. -->
             <RouterLink
-              v-if="mayOrganise"
+              v-if="mayEnterResult"
               :to="{ name: 'game-result', params: { eventSlug: props.eventSlug, gameId: game.id } }"
               data-testid="enter-result"
               class="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground-1 hover:bg-surface hover:text-foreground focus:bg-surface focus:text-foreground focus:outline-hidden"
             >
               <Pencil class="size-4 shrink-0" />
-              <span class="sr-only">{{ game.result.submitted_at ? 'Correct the result' : 'Enter the result' }}</span>
+              <span class="sr-only">Enter the result</span>
             </RouterLink>
           </div>
         </header>

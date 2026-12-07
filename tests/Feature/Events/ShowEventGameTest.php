@@ -185,7 +185,8 @@ test('it returns a game in a draft round to organisers', function () {
 
     $this->actingAs($organiser)
         ->getJson(route('events.games.show', ['event' => $event->slug, 'game' => $game->id]))
-        ->assertSuccessful();
+        ->assertSuccessful()
+        ->assertJsonPath('data.round.status', 'draft');
 });
 
 test('an organiser reads a game of their own event before it is under way', function (EventStatus $status) {

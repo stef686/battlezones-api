@@ -4171,6 +4171,7 @@ export interface operations {
                                 id?: number;
                                 number?: number;
                                 name?: string;
+                                status?: string;
                             };
                             score_types?: {
                                 slug?: string;
@@ -6059,6 +6060,7 @@ export interface operations {
                                 id?: number;
                                 number?: number;
                                 name?: string;
+                                status?: string;
                             };
                             score_types?: {
                                 slug?: string;
@@ -6248,6 +6250,7 @@ export interface operations {
                                 id?: number;
                                 number?: number;
                                 name?: string;
+                                status?: string;
                             };
                             score_types?: {
                                 slug?: string;
@@ -6350,6 +6353,7 @@ export interface operations {
                                 id?: number;
                                 number?: number;
                                 name?: string;
+                                status?: string;
                             };
                             score_types?: {
                                 slug?: string;
@@ -6429,6 +6433,7 @@ export interface operations {
                                 id?: number;
                                 number?: number;
                                 name?: string;
+                                status?: string;
                             };
                             score_types?: {
                                 slug?: string;

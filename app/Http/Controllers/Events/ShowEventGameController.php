@@ -22,7 +22,7 @@ class ShowEventGameController extends Controller
         'id' => 18,
         'table_number' => 5,
         'is_bye' => false,
-        'round' => ['id' => 4, 'number' => 2, 'name' => 'Round 2'],
+        'round' => ['id' => 4, 'number' => 2, 'name' => 'Round 2', 'status' => 'live'],
         'score_types' => [['slug' => 'match-points', 'name' => 'Match Points', 'abbreviation' => 'MP', 'is_primary' => false, 'is_derived' => true], ['slug' => 'victory-points', 'name' => 'Victory Points', 'abbreviation' => 'VP', 'is_primary' => true, 'is_derived' => false]],
         'result' => [
             'submitted_at' => '2026-09-12T14:05:00+00:00',

@@ -25,7 +25,8 @@ export interface Game {
     id: number;
     table_number: number | null;
     is_bye: boolean;
-    round: { id: number; number: number; name: string | null };
+    /** `status` says whether the Round is Live, which a Result waits for. */
+    round: { id: number; number: number; name: string | null; status: 'draft' | 'live' };
     /** The columns this Game is scored on, sent whether or not it is played. */
     score_types: ScoreColumn[];
     result: {
@@ -37,6 +38,17 @@ export interface Game {
         is_flagged: boolean;
     };
     attendees: GameAttendee[];
+}
+
+/**
+ * Whether the API would take this Game's first Result now: none is in, its
+ * Round is Live, and the Event is under way. An Organiser can read a Game
+ * before all three hold, and a form offered then could only fail.
+ */
+export function acceptsFirstResult(game: Pick<Game, 'result' | 'round'>, eventStatus: string | undefined): boolean {
+    return game.result.submitted_at === null
+        && game.round.status === 'live'
+        && (eventStatus === 'active' || eventStatus === 'completed');
 }
 
 /** One Game in full: its scoreline, and the lists behind it. */

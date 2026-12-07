@@ -11,7 +11,7 @@ function game(submittedById: number | null): Game {
         id: 18,
         table_number: 7,
         is_bye: false,
-        round: { id: 4, number: 1, name: 'Round 1' },
+        round: { id: 4, number: 1, name: 'Round 1', status: 'live' },
         score_types: [
             { slug: 'victory-points', name: 'Victory Points', abbreviation: 'VP', is_primary: true, is_derived: false },
             { slug: 'match-points', name: 'Match Points', abbreviation: 'MP', is_primary: false, is_derived: true },

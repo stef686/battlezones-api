@@ -46,13 +46,13 @@ const SCORE_TYPES = [
     { slug: 'victory-points', name: 'Victory Points', abbreviation: 'VP', is_primary: true, is_derived: false },
 ];
 
-function gameBody(result: Record<string, unknown> | null = null, scores: Record<number, Record<string, string>> = {}) {
+function gameBody(result: Record<string, unknown> | null = null, scores: Record<number, Record<string, string>> = {}, roundStatus = 'live') {
     return {
         data: {
             id: 18,
             table_number: 5,
             is_bye: false,
-            round: { id: 4, number: 2, name: null },
+            round: { id: 4, number: 2, name: null, status: roundStatus },
             score_types: SCORE_TYPES,
             result: result ?? { submitted_at: null, submitted_by: null, edited_at: null, edited_by: null, is_flagged: false },
             attendees: [
@@ -205,9 +205,38 @@ describe('submitting a game\'s first result', () => {
         await view.get('form').trigger('submit');
         await flushPromises();
 
-        expect(view.get('[data-testid="game-result-problem"]').text()).toContain('already been submitted');
+        // An Organiser corrects a Result rather than flagging it, so the API's
+        // advice to flag it is not what they are told.
+        expect(view.get('[data-testid="game-result-problem"]').text()).toContain('entered this result first');
+        expect(view.get('[data-testid="game-result-problem"]').text()).not.toContain('Flag');
         expect(view.get('[data-testid="game-result-current"]').text()).toContain('80');
         expect(view.find('[data-testid="game-result-form"]').exists()).toBe(false);
         expect(router.currentRoute.value.name).toBe('game-result');
+    });
+});
+
+describe('a game that takes no result yet', () => {
+    it('says why rather than offering a form the API would refuse', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: gameBody(null, {}, 'draft') },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: { data: { current_round: null, rounds: null, standings: null, polls: null } } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true) },
+        });
+
+        const view = await mountView();
+
+        expect(view.find('[data-testid="game-result-form"]').exists()).toBe(false);
+        expect(view.get('[data-testid="game-result-not-open"]').text()).toContain('live');
+    });
+
+    it('explains a failed read in words, whatever went wrong', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: null },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true) },
+        });
+
+        const view = await mountView();
+
+        expect(view.get('[data-testid="game-result-error"]').text()).toBe('That could not be loaded.');
     });
 });

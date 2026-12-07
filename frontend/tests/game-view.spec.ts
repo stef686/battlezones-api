@@ -346,12 +346,58 @@ describe('entering a result from the game', () => {
         };
     }
 
-    it('offers an organiser a way to the result screen', async () => {
-        stubEverything({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() } });
+    function unscored(round: Record<string, unknown> = {}) {
+        return {
+            data: {
+                ...GAME.data,
+                round: { ...GAME.data.round, status: 'live', ...round },
+                result: { submitted_at: null, submitted_by: null, edited_at: null, edited_by: null, is_flagged: false },
+            },
+        };
+    }
+
+    it('offers an organiser a way to enter the result of a live game with none', async () => {
+        stubEverything({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: unscored() },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+        });
 
         const view = await mountGame();
 
         expect(view.get('[data-testid="enter-result"]').attributes('href')).toBe(`/events/${EVENT_SLUG}/games/18/result`);
+    });
+
+    it('offers no way in once the game has a result, since correcting it is not built here yet', async () => {
+        stubEverything({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() } });
+
+        const view = await mountGame();
+
+        expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
+    });
+
+    it('offers no way in while the round is a draft', async () => {
+        stubEverything({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: unscored({ status: 'draft' }) },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+        });
+
+        const view = await mountGame();
+
+        expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
+    });
+
+    it('offers no way in before the event is under way', async () => {
+        const published = organiserEvent();
+        published.data.status = 'published';
+
+        stubEverything({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: unscored() },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: published },
+        });
+
+        const view = await mountGame();
+
+        expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
     });
 
     it('offers nobody else one', async () => {
