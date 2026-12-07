@@ -34,10 +34,17 @@ Games, Byes included — and writes only that Round's Games.
 - **Swaps are refused.** Every Game is a slot in the schedule, so exchanging opponents would make
   two Attendees meet twice and keep another two apart.
 - **Standings play no part in who meets whom.** They still rank the Event as for every format.
-- **The length is known only once Round 1 exists.** `Event::plannedRoundCount()` counts the Round 1
-  field to give the schedule's length, or `round_count` where that is smaller; before Round 1 it is
-  null. `round_count` remains an optional ceiling: a smaller one stops part way through, and
-  generating past the schedule's end is refused with "Every Attendee has met every other."
+- **`round_count` says how many Rounds are played; the schedule says who meets whom.** Round k
+  plays schedule slot ((k − 1) mod S) + 1, S being the schedule's length, so a smaller count stops
+  part way through and a larger one starts the schedule again from its beginning (#274) — a double
+  Round Robin and beyond, a count that is not a multiple of S stopping part way through the later
+  pass. Pairs meeting again in a later pass is the plan, so the Round screen does not flag it as a
+  rematch (`PairingFormat::flagsRematches()`). Still nothing is stored: the repeat is the same
+  derivation with the slot wrapped.
+- **Without a round count, the Event plays the schedule once,** and generating past its end is
+  refused with "Every Attendee has met every other." The length is then known only once Round 1
+  exists: `Event::plannedRoundCount()` counts the Round 1 field, and is null before. With a round
+  count it is that count from the start.
 - **A Drop is applied to the derived Round, never to the schedule.** The schedule keeps every
   Attendee of the Round 1 field, Dropped or not, so nobody else's slots move. When Round k is
   paired, each scheduled Game with a Dropped Attendee becomes a Bye for the opponent it strands
@@ -46,5 +53,4 @@ Games, Byes included — and writes only that Round's Games.
   is paired, so an un-Drop restores the Attendee's slots from the next Round paired, and pairing a
   Draft again picks up a Drop or un-Drop made since. Rounds already generated are not touched (#277
   extends this to Live Rounds without results).
-- Later slices extend the derivation rather than replace it: a Round Robin played past its
-  schedule (#274) and opposed Allegiances (#276).
+- Later slices extend the derivation rather than replace it: opposed Allegiances (#276).

@@ -40,9 +40,12 @@ function chooseFormat(format: PairingFormat): void {
 
 const allegianceAvailable = computed(() => canOpposeAllegiances(model.value.pairing_format));
 
-/** Empty means something different in a Round Robin, which has an end of its own. */
+/**
+ * Empty means something different in a Round Robin, which has an end of its
+ * own; a count past that end plays the schedule again.
+ */
 const roundCountHint = computed(() => (model.value.pairing_format === 'round_robin'
-  ? 'Leave empty to play everyone once.'
+  ? 'Leave empty to play everyone once. More rounds than that start again from the top.'
   : 'Leave empty to keep adding rounds until you finish.'));
 
 const formatName = useId();

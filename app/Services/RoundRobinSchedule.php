@@ -46,7 +46,9 @@ final class RoundRobinSchedule
     }
 
     /**
-     * The Games and Byes of Round $number, counted from 1.
+     * The Games and Byes of Round $number, counted from 1. Past the
+     * schedule's length it starts again from the beginning: Round S + 1 is
+     * Round 1 once more.
      *
      * @return array{pairs: list<array{TEntrant, TEntrant}>, byes: list<TEntrant>}
      */
