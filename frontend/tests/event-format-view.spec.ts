@@ -43,8 +43,9 @@ function eventBody(organise = true, overrides: Record<string, unknown> = {}) {
     };
 }
 
-function scoreTypesBody() {
+function scoreTypesBody(submittedLocked = false) {
     return {
+        meta: { submitted_locked: submittedLocked },
         data: [
             {
                 id: 7,
@@ -644,5 +645,88 @@ describe('the event format screen', () => {
         const sent = JSON.parse(String((put?.[1] as RequestInit).body)) as { score_types: { id: number }[] };
 
         expect(sent.score_types.map((row) => row.id)).toEqual([7]);
+    });
+
+    describe('once results are in', () => {
+        function locked() {
+            return {
+                [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+                [`GET /api/events/${EVENT_SLUG}/score-types`]: { status: 200, body: scoreTypesBody(true) },
+                [`PUT /api/events/${EVENT_SLUG}/score-types`]: { status: 200, body: scoreTypesBody(true) },
+            };
+        }
+
+        it('says the columns players enter are fixed, and what can still change', async () => {
+            stubApi(locked());
+
+            const view = mountView();
+            await flushPromises();
+
+            expect(view.get('[data-testid="score-types-locked"]').text())
+                .toBe('Results are in, so the columns Players enter are fixed. You can still rename and reorder them.');
+        });
+
+        it('will not switch a column between entered and worked out', async () => {
+            stubApi(locked());
+
+            const view = mountView();
+            await flushPromises();
+
+            await expand(view, 0);
+            await expand(view, 1);
+
+            expect(view.get('[data-testid="score-source-0"]').attributes('disabled')).toBeDefined();
+            expect(view.get('[data-testid="score-source-1"]').attributes('disabled')).toBeDefined();
+        });
+
+        it('will not remove a column players enter, though one worked out from them can go', async () => {
+            const body = scoreTypesBody(true);
+            body.data[0]!.is_scored = false;
+            stubApi({ ...locked(), [`GET /api/events/${EVENT_SLUG}/score-types`]: { status: 200, body } });
+
+            const view = mountView();
+            await flushPromises();
+
+            expect(view.get('[data-testid="score-remove-0"]').attributes('disabled')).toBeUndefined();
+            expect(view.get('[data-testid="score-remove-1"]').attributes('disabled')).toBeDefined();
+        });
+
+        it('adds only a column worked out from the result', async () => {
+            const fetch = stubApi(locked());
+
+            const view = mountView();
+            await flushPromises();
+
+            await view.get('[data-testid="score-add"]').trigger('click');
+
+            expect(view.get('[data-testid="score-add"]').text()).toContain('calculated');
+            expect(valueOf(view, 'score-source-2')).toBe('derived');
+            expect(view.get('[data-testid="score-source-2"]').attributes('disabled')).toBeDefined();
+
+            await view.get('[data-testid="score-name-2"]').setValue('Bonus');
+            await view.get('[data-testid="format-scoring-save"]').trigger('submit');
+            await flushPromises();
+
+            const put = fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
+            const sent = JSON.parse(String((put?.[1] as RequestInit).body)) as { score_types: { is_derived: boolean }[] };
+
+            expect(sent.score_types[2]?.is_derived).toBe(true);
+        });
+
+        it('leaves everything open before any result', async () => {
+            stubApi({
+                [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+                [`GET /api/events/${EVENT_SLUG}/score-types`]: { status: 200, body: scoreTypesBody(false) },
+            });
+
+            const view = mountView();
+            await flushPromises();
+
+            await expand(view, 1);
+
+            expect(view.find('[data-testid="score-types-locked"]').exists()).toBe(false);
+            expect(view.get('[data-testid="score-source-1"]').attributes('disabled')).toBeUndefined();
+            expect(view.get('[data-testid="score-remove-1"]').attributes('disabled')).toBeUndefined();
+        });
     });
 });

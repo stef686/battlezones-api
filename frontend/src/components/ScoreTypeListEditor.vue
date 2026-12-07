@@ -18,7 +18,15 @@ import SelectField from '@/components/SelectField.vue';
 import TextField from '@/components/TextField.vue';
 import { blankScoreTypeRow, type FieldErrors, type ScoreTypeRow } from '@/lib/event-fields';
 
-const props = withDefaults(defineProps<{ errors?: FieldErrors }>(), { errors: () => ({}) });
+const props = withDefaults(defineProps<{
+  errors?: FieldErrors;
+  /**
+   * Results are in, so the columns Players enter are fixed: none is added or
+   * removed, and no column switches between entered and worked out. Names,
+   * headings, order and ranking stay editable, as do worked-out columns.
+   */
+  submittedLocked?: boolean;
+}>(), { errors: () => ({}), submittedLocked: false });
 
 const model = defineModel<ScoreTypeRow[]>({ required: true });
 
@@ -123,10 +131,22 @@ function headingOf(row: ScoreTypeRow): string {
 }
 
 function addRow(): void {
-  const row = blankScoreTypeRow();
+  const row = blankScoreTypeRow(props.submittedLocked);
 
   model.value = [...model.value, row];
   expanded.value = new Set(expanded.value).add(row.key);
+}
+
+/**
+ * Whether a column can go: never one Games have been scored on, and once
+ * Results are in, never a saved one Players enter.
+ */
+function removable(row: ScoreTypeRow): boolean {
+  if (row.is_scored) {
+    return false;
+  }
+
+  return !(props.submittedLocked && row.id !== null && !row.is_derived);
 }
 
 /**
@@ -134,7 +154,9 @@ function addRow(): void {
  * cascade away with it, taking the Standings computed from them.
  */
 function removeRow(index: number): void {
-  if (model.value[index]?.is_scored === true) {
+  const row = model.value[index];
+
+  if (row === undefined || !removable(row)) {
     return;
   }
 
@@ -191,7 +213,7 @@ function removeRow(index: number): void {
           <button
             type="button"
             :data-testid="`score-remove-${index}`"
-            :disabled="row.is_scored"
+            :disabled="!removable(row)"
             class="rounded-md border border-card-line p-1.5 text-muted-foreground hover:text-destructive disabled:opacity-40"
             :aria-label="`Remove ${row.name}`"
             @click="removeRow(index)"
@@ -237,6 +259,7 @@ function removeRow(index: number): void {
           label="How it is scored"
           :options="sourceOptions"
           :testid="`score-source-${index}`"
+          :disabled="submittedLocked"
           :errors="rowErrors(index, 'is_derived')"
           @update:model-value="updateRow(index, { is_derived: $event === 'derived' })"
         />
@@ -338,7 +361,7 @@ function removeRow(index: number): void {
       class="rounded-lg border border-dashed border-card-line px-4 py-3 text-sm text-muted-foreground hover:text-foreground"
       @click="addRow"
     >
-      Add a score
+      {{ submittedLocked ? 'Add a calculated score' : 'Add a score' }}
     </button>
   </div>
 </template>

@@ -1523,7 +1523,7 @@ export interface paths {
         };
         /**
          * List Score Types
-         * @description Organisers only. The columns this Event is scored on, in the order they are shown, with the points behind a derived column and whether any Game has been scored under it yet.
+         * @description Organisers only. The columns this Event is scored on, in the order they are shown, with the points behind a derived column and whether any Game has been scored under it yet. `meta.submitted_locked` is true once any Game has a Result: from then on, the columns Players enter cannot be added, removed or switched to worked out.
          */
         get: operations["listScoreTypes"];
         /**
@@ -6706,6 +6706,9 @@ export interface operations {
                             display_order?: number;
                             is_scored?: boolean;
                         }[];
+                        meta?: {
+                            submitted_locked?: boolean;
+                        };
                     };
                 };
             };
@@ -6784,6 +6787,9 @@ export interface operations {
                             display_order?: number;
                             is_scored?: boolean;
                         }[];
+                        meta?: {
+                            submitted_locked?: boolean;
+                        };
                     };
                 };
             };
@@ -6798,7 +6804,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The submitted data failed validation. */
+            /** @description The set failed validation. Once any Game has a Result, adding or removing a column Players enter, or switching a column between entered and worked out, is refused. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6807,7 +6813,7 @@ export interface operations {
                     "application/json": {
                         message?: string;
                         errors?: {
-                            field_name?: string[];
+                            "score_types.2.is_derived"?: string[];
                         };
                     };
                 };

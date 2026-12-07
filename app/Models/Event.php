@@ -441,6 +441,22 @@ class Event extends Model
     }
 
     /**
+     * Whether any Game in the Event has a Result.
+     *
+     * A Result is what `Game::hasResult()` says it is, a submission. A Bye's
+     * auto-awarded Match Points are not one (#231); a Bye whose scores an
+     * Organiser has entered is. Once one exists, the submitted Score Types are
+     * fixed, because every Result carries a value for each of them.
+     */
+    public function hasResults(): bool
+    {
+        return Game::query()
+            ->whereIn('round_id', $this->rounds()->select('id'))
+            ->whereNotNull('submitted_at')
+            ->exists();
+    }
+
+    /**
      * The Round the field is playing, derived rather than stored.
      *
      * Live is a latch, so the current Round is simply the highest-numbered one
