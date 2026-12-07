@@ -17,6 +17,10 @@ use Illuminate\Support\Collection;
 abstract class GameResultRequest extends FormRequest
 {
     /**
+     * A score is held to two decimal places, as `game_scores.value` stores it:
+     * a third would be rounded on write, storing a different number from the
+     * one submitted.
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -24,7 +28,17 @@ abstract class GameResultRequest extends FormRequest
         return [
             'scores' => ['required', 'array'],
             'scores.*' => ['required', 'array'],
-            'scores.*.*' => ['required', 'numeric'],
+            'scores.*.*' => ['required', 'numeric', 'decimal:0,2'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'scores.*.*.decimal' => 'Scores can have at most two decimal places.',
         ];
     }
 

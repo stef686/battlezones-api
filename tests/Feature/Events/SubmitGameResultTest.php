@@ -466,3 +466,31 @@ test('a complete result in an event without victory points is stored and match p
         ->and($matchPointsOf($mine))->toBe('3.00')
         ->and($matchPointsOf($theirs))->toBe('0.00');
 });
+
+test('a score with more decimal places than are stored is refused rather than rounded', function () {
+    $event = EventModel::factory()->active()->create();
+    EventScoreType::factory()->victoryPoints()->for($event)->create();
+
+    $player = User::factory()->create();
+    $mine = EventAttendee::factory()->for($event)->withMember($player)->create();
+    $theirs = EventAttendee::factory()->for($event)->withMember()->create();
+
+    $game = Game::factory()->for(Round::factory()->for($event)->live())->create();
+    $game->attendees()->attach([$mine->id, $theirs->id]);
+
+    // Stored to two places, 85.555 would land as 85.56: a different number
+    // from the one sent, which a retried submission then reads as somebody
+    // else's result.
+    $this->actingAs($player)
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $mine->id => ['victory-points' => 85.555],
+                $theirs->id => ['victory-points' => 70.5],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(["scores.{$mine->id}.victory-points" => 'Scores can have at most two decimal places.'])
+        ->assertJsonMissingValidationErrors(["scores.{$theirs->id}.victory-points"]);
+
+    expect(GameScore::query()->where('game_id', $game->id)->exists())->toBeFalse();
+});

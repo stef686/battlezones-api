@@ -191,6 +191,21 @@ describe('the queue of flagged results', () => {
         expect(resolved[1]?.method).toBe('POST');
     });
 
+    it('says why a correction cannot be entered when the columns could not be read, rather than showing a dead button', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [flag()] } },
+            [`/api/events/${EVENT_SLUG}/score-types`]: { status: 500, body: { message: 'Server Error' } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="score-types-error"]').text()).toContain('could not be loaded');
+        // Closing a flag needs no scores, so it stays open to the Organiser.
+        expect(view.get('[data-testid="dismiss-flag-3"]').attributes('disabled')).toBeUndefined();
+    });
+
     it('clears a flag without touching the scores, for a result that turned out to be right', async () => {
         const fetch = stubApi({
             [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [flag()] } },

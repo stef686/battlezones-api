@@ -31,6 +31,8 @@ describe('the result score inputs', () => {
             'score-input-10-secondary-objectives',
         ]);
         expect(view.findAll('input').every((input) => input.attributes('required') !== undefined)).toBe(true);
+        // Scores are stored to two places, so the browser holds a third back.
+        expect(view.findAll('input').every((input) => input.attributes('step') === '0.01')).toBe(true);
         expect(view.get('[data-testid="score-input-10-secondary-objectives"]').attributes('aria-label'))
             .toBe('Secondary Objectives, Theirs');
     });
@@ -62,6 +64,13 @@ describe('the result score inputs', () => {
             9: { 'kill-points': 12, 'secondary-objectives': 1.5 },
             10: { 'kill-points': 8, 'secondary-objectives': 4 },
         }]);
+    });
+
+    it('has no result to send for an Event with nothing a Player enters, rather than an empty one the API refuses', () => {
+        const view = mount(ResultScoreInputs, { props: { scoreTypes: [COLUMNS[1]!], attendees: ATTENDEES, modelValue: null } });
+
+        expect(view.findAll('input')).toHaveLength(0);
+        expect(view.emitted('update:modelValue')?.at(-1)?.[0] ?? null).toBeNull();
     });
 
     it('heads a lone column with its name, and several with their abbreviations', () => {

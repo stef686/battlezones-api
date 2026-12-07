@@ -61,7 +61,15 @@ function isNumber(value: number | string | undefined): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/**
+ * Null while any input is empty, and for an Event with nothing a Player
+ * enters: a payload of empty rows is one the API refuses.
+ */
 const scores = computed<Scores | null>(() => {
+  if (columns.value.length === 0) {
+    return null;
+  }
+
   const payload: Scores = {};
 
   for (const attendee of props.attendees) {
@@ -118,7 +126,7 @@ watch(scores, (next) => {
         v-model="entries[attendee.id]![column.slug]"
         type="number"
         inputmode="decimal"
-        step="any"
+        step="0.01"
         required
         :aria-label="`${column.name}, ${attendee.name}`"
         :data-testid="`score-input-${attendee.id}-${column.slug}`"

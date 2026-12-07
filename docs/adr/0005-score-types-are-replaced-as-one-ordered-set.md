@@ -73,3 +73,6 @@ is what the API answers to.
   reordering, abbreviations and derived columns stay open. A Bye's auto-awarded Match Points are not
   a Result and do not close the set. Backfilling zeros or leaving earlier Results partial were the
   alternatives: the first makes up tiebreak scores, the second breaks the whole-or-absent rule.
+  **Not yet enforced:** `ReplaceEventScoreTypesRequest` does not check this until #250 lands. Until
+  then an Organiser can still add a submitted column mid-Event, and every earlier Result is refused
+  when it is next corrected.
