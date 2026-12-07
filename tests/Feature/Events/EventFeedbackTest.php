@@ -9,6 +9,7 @@ use App\Models\FeedbackResponse;
 use App\Models\User;
 use App\Notifications\Events\FeedbackRequestNotification;
 use Database\Seeders\FeedbackQuestionSeeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -132,6 +133,23 @@ test('a token expires thirty days after it is sent', function () {
     $this->postJson(route('feedback.store', ['token' => $plainToken]), ['answers' => []])
         ->assertNotFound();
 });
+
+test('an invitation is made to expire thirty days after it is sent however the clock ticks', function (string $state) {
+    $moment = Carbon::parse('2026-06-01 12:00:00');
+
+    // Every read of the clock is a second later than the last, so two
+    // separate now() calls in the factory can never agree.
+    Carbon::setTestNow(function () use (&$moment): Carbon {
+        $moment = $moment->copy()->addSecond();
+
+        return $moment->copy();
+    });
+
+    $factory = FeedbackInvitation::factory();
+    $invitation = ($state === 'expired' ? $factory->expired() : $factory)->make();
+
+    expect($invitation->sent_at->diffInDays($invitation->expires_at))->toBe((float) FeedbackInvitation::LIFETIME_DAYS);
+})->with(['sent now' => 'default', 'already expired' => 'expired']);
 
 test('feedback email ignores notification preferences', function () {
     $player = User::factory()->create(['notification_settings' => [
