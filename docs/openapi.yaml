@@ -6066,7 +6066,7 @@ paths:
     post:
       summary: 'Publish a Round'
       operationId: publishARound
-      description: "Organisers only. Makes the Round's pairings and table numbers visible to Players. Earlier Rounds stay Live."
+      description: "Organisers only. Makes the Round's pairings and table numbers visible to Players. Earlier Rounds stay Live. A Round Robin's Round 1 is refused (422) once the field has changed since it was paired; pair it again first."
       parameters: []
       responses:
         200:

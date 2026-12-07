@@ -37,6 +37,8 @@ class RegisterAttendee
         return DB::transaction(function () use ($event, $players, $registeredBy, $name, $allegiance): EventAttendee {
             // Read again here for the same reason as the place count: Round 1
             // may have gone Live since the policy let this request through.
+            // It takes Round 1's row lock, so publishing waits for this entry
+            // and then refuses a Round 1 that leaves it out.
             $event->ensureFieldIsOpen();
 
             // Inside the transaction and counted fresh: the policy check that

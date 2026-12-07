@@ -1554,7 +1554,7 @@ export interface paths {
         put?: never;
         /**
          * Publish a Round
-         * @description Organisers only. Makes the Round's pairings and table numbers visible to Players. Earlier Rounds stay Live.
+         * @description Organisers only. Makes the Round's pairings and table numbers visible to Players. Earlier Rounds stay Live. A Round Robin's Round 1 is refused (422) once the field has changed since it was paired; pair it again first.
          */
         post: operations["publishARound"];
         /**
