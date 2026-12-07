@@ -12,7 +12,7 @@ import { useMyTeam } from '@/composables/useMyTeam';
 const props = defineProps<{ eventSlug: string }>();
 
 const client = useApiClient();
-const { attendee, attendeeId, paintingPoll, loading, refresh } = useMyTeam(() => props.eventSlug);
+const { attendee, attendeeId, paintingPoll, isReadOnly, loading, refresh } = useMyTeam(() => props.eventSlug);
 
 /**
  * Entering is the Player saying their army is on the display table, which is
@@ -72,6 +72,12 @@ async function toggle(): Promise<void> {
         Your army is on the display table{{ attendee.display_number ? ` under number ${attendee.display_number}` : '' }}.
       </p>
       <p
+        v-else-if="isReadOnly"
+        class="text-sm text-muted-foreground-1"
+      >
+        Your army was not entered.
+      </p>
+      <p
         v-else
         class="text-sm text-muted-foreground-1"
       >
@@ -79,6 +85,7 @@ async function toggle(): Promise<void> {
       </p>
 
       <AppButton
+        v-if="!isReadOnly"
         data-testid="enter-painting"
         variant="secondary"
         :disabled="working"

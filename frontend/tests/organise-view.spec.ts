@@ -296,6 +296,23 @@ describe('scoring a bye', () => {
         };
     }
 
+    it('still shows a cancelled event to its organisers, but offers nothing that would change it', async () => {
+        stubApi({
+            ...withBye(),
+            [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [] } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, status: 'cancelled' } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="rounds-link"]').text()).toContain('Round 1');
+        expect(view.find('[data-testid="flags-link"]').exists()).toBe(true);
+        expect(view.find('[data-testid="settings-link"]').exists()).toBe(false);
+        expect(view.find('[data-testid="format-link"]').exists()).toBe(false);
+        expect(view.find('[data-testid="bye-21"]').exists()).toBe(false);
+    });
+
     it('offers the bye its own points entry, saying the win is already counted', async () => {
         stubApi(withBye());
 

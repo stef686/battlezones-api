@@ -35,11 +35,23 @@ export type EventStatus = 'draft' | 'published' | 'active' | 'completed' | 'canc
 /**
  * Whether anything in the Event can still change. A Cancelled Event stands as
  * the record of what was there: the API refuses every write to it, and every
- * `viewer.permissions` flag reads false, so a screen that offers a Player's
- * own action (one no permission flag covers) asks this before offering it.
+ * `viewer.permissions` flag but `organise` (which also gates reads) is false.
+ * A screen offering a Player's own action, which no permission flag covers,
+ * asks this before offering it; an Organiser's asks `organiserMayChange`.
  */
 export function takesChanges(event: Pick<EventSummary, 'status'>): boolean {
     return event.status !== 'cancelled';
+}
+
+/**
+ * Whether this reader may change the Event as an Organiser right now.
+ *
+ * `permissions.organise` alone decides who reads the Organiser side, and it
+ * stays true on a Cancelled Event so flags, tallies and Draft Rounds can
+ * still be read there. Every Organiser control that writes asks this instead.
+ */
+export function organiserMayChange(event: Pick<EventSummary, 'status' | 'viewer'> | undefined): boolean {
+    return event !== undefined && event.viewer?.permissions.organise === true && takesChanges(event);
 }
 
 /** An Event's Banner in both normalised sizes: `small` for lists and phones, `large` for wide headers. */

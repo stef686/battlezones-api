@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchEvent } from '@/api/events';
+import { fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
 import { closePoll, fetchPolls, fetchResults, openPoll, type Poll, type PollResults } from '@/api/polls';
 import AppButton from '@/components/AppButton.vue';
@@ -58,6 +58,9 @@ function mayVote(poll: Poll): boolean {
 }
 
 const mayOrganise = computed(() => event.value?.viewer?.permissions.organise === true);
+
+/** Opening and closing write; a Cancelled Event's tallies are still read. */
+const mayChange = computed(() => organiserMayChange(event.value));
 
 const working = ref<number | null>(null);
 const problem = ref<string | null>(null);
@@ -164,11 +167,11 @@ function isOver(poll: Poll): boolean {
         </component>
 
         <div
-          v-if="mayOrganise"
+          v-if="mayChange || (mayOrganise && isOver(entry))"
           class="flex flex-col gap-2 border-t border-card-divider bg-card-footer px-4 py-3"
         >
           <AppButton
-            v-if="!entry.is_open"
+            v-if="mayChange && !entry.is_open"
             :data-testid="`open-poll-${entry.id}`"
             variant="secondary"
             size="sm"
@@ -179,7 +182,7 @@ function isOver(poll: Poll): boolean {
             Open voting
           </AppButton>
           <AppButton
-            v-else
+            v-else-if="mayChange"
             :data-testid="`close-poll-${entry.id}`"
             variant="secondary"
             size="sm"

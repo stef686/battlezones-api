@@ -404,6 +404,20 @@ describe('entering a result from the game', () => {
         expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
     });
 
+    it('offers no correction once the event was cancelled, though the result still reads', async () => {
+        const cancelled = organiserEvent();
+        cancelled.data.status = 'cancelled';
+
+        stubEverything({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: GAME },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: cancelled },
+        });
+
+        const view = await mountGame();
+
+        expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
+    });
+
     it('offers nobody else one', async () => {
         stubEverything();
 

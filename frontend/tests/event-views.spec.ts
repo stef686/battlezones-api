@@ -561,6 +561,29 @@ describe('the attendee list', () => {
         await flushPromises();
 
         expect(player.find('[data-testid="add-attendee"]').exists()).toBe(false);
+
+        stubApi({
+            [`/api/events/gone/attendees`]: { status: 200, body: ATTENDEES },
+            [`/api/events/gone`]: {
+                status: 200,
+                body: eventBody({
+                    slug: 'gone',
+                    status: 'cancelled',
+                    viewer: {
+                        is_organiser: true,
+                        is_lead_organiser: true,
+                        is_attendee: false,
+                        attendee_id: null,
+                        permissions: { organise: true, register: false, manage_organisers: false },
+                    },
+                }),
+            },
+        });
+
+        const cancelled = mountView(AttendeesView, { eventSlug: 'gone' });
+        await flushPromises();
+
+        expect(cancelled.find('[data-testid="add-attendee"]').exists()).toBe(false);
     });
 
     it('marks a dropped team on its row, and leaves the rest unmarked', async () => {

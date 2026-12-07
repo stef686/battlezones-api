@@ -26,8 +26,6 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Reads the bound {event}, so it must follow route binding whatever
-        // order the route's own middleware is listed in.
         $middleware->api(append: [RefuseWritesToCancelledEvent::class]);
         $middleware->appendToPriorityList(SubstituteBindings::class, RefuseWritesToCancelledEvent::class);
     })

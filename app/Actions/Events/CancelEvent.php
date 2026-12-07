@@ -4,6 +4,7 @@ namespace App\Actions\Events;
 
 use App\Enums\EventStatus;
 use App\Models\Event;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -14,8 +15,12 @@ use Illuminate\Validation\ValidationException;
  * one right in Filament. Never a Draft, which nobody else has seen and which
  * cancelling would expose; nor a Completed Event, whose result stands.
  *
- * Any Poll open at that moment is closed in the same write, so no screen
- * shows a vote open on an Event that takes no Ballots.
+ * Every Poll not already closed is closed in the same transaction, by setting
+ * `closes_at` rather than asking the status, so `isOpen()` and `isOpenFor()`
+ * read closed with no Cancelled case of their own. That takes in a Poll open
+ * now, one scheduled to open later, and a Favourite Opponent Poll, which opens
+ * to each team as it finishes with no `opens_at` at all. Ballots cast stay,
+ * and nothing is opened: a Poll never opened stays without an `opens_at`.
  *
  * The write is conditional on the row still being Published or Active, which
  * is the whole race guard: two cancels racing, or a cancel racing an
@@ -58,11 +63,10 @@ class CancelEvent
                     'cancellation_reason' => $reason,
                 ]);
 
-            // Closed by the clock rather than by the status, so isOpen() and
-            // isOpenFor() read closed with no Cancelled case of their own.
-            // Ballots cast stay; a Poll never opened stays unopened.
             if ($cancelled > 0) {
-                $event->polls()->open()->update(['closes_at' => $now]);
+                $event->polls()
+                    ->where(fn (Builder $query) => $query->whereNull('closes_at')->orWhere('closes_at', '>', $now))
+                    ->update(['closes_at' => $now]);
             }
 
             return $cancelled;

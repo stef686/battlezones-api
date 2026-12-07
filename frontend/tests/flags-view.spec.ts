@@ -159,6 +159,24 @@ describe('the queue of flagged results', () => {
         expect(queued.find('[data-testid="score-input-9-match-points"]').exists()).toBe(false);
     });
 
+    it('still lists what was disputed in a cancelled event, but offers no way to settle it', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [flag()] } },
+            [`/api/events/${EVENT_SLUG}/score-types`]: { status: 200, body: SCORE_TYPES },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, status: 'cancelled' } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        const queued = view.get('[data-testid="flag-3"]');
+
+        expect(queued.text()).toContain('We agreed 85-70');
+        expect(queued.find('input').exists()).toBe(false);
+        expect(queued.find('[data-testid="correct-flag-3"]').exists()).toBe(false);
+        expect(queued.find('[data-testid="dismiss-flag-3"]').exists()).toBe(false);
+    });
+
     it('corrects the scores and closes the flag in one move', async () => {
         const fetch = stubApi({
             [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [flag()] } },

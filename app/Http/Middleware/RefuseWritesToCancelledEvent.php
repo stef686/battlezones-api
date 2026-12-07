@@ -16,6 +16,10 @@ use Symfony\Component\HttpFoundation\Response;
  * route binding, which is what turns `{event}` into the Event it reads, and
  * before the controller, so no validation or authorisation answer can leak
  * past it. Reads pass untouched: a Cancelled Event is readable by link.
+ *
+ * It is registered in bootstrap/app.php after SubstituteBindings in the
+ * middleware priority list, so `{event}` is bound whatever order a route
+ * lists its own middleware in.
  */
 class RefuseWritesToCancelledEvent
 {

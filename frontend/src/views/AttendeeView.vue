@@ -7,7 +7,7 @@ import { RouterLink } from 'vue-router';
 import { useApiClient } from '@/api';
 import { revealArmyLists, unlockArmyList } from '@/api/army-lists';
 import { ApiError } from '@/api/errors';
-import { fetchAttendee, fetchEvent } from '@/api/events';
+import { fetchAttendee, fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
 import AllegianceBadge from '@/components/AllegianceBadge.vue';
 import AppButton from '@/components/AppButton.vue';
@@ -27,7 +27,8 @@ const { data: event } = useQuery({
   retry: false,
 });
 
-const mayOrganise = computed(() => event.value?.viewer?.permissions.organise === true);
+/** Every Organiser control here writes, so none is offered on a Cancelled Event. */
+const mayChange = computed(() => organiserMayChange(event.value));
 
 const { data: attendee, isPending, error } = useQuery({
   queryKey: computed(() => keys.attendee(props.eventSlug, Number(props.attendeeId))),
@@ -159,7 +160,7 @@ async function run(action: () => Promise<unknown>): Promise<void> {
         <!-- Offered on the permission the API sent: a reader who does not
              run the Event is not sent the way in. -->
         <AppButton
-          v-if="mayOrganise"
+          v-if="mayChange"
           :to="{ name: 'attendee-edit', params: { eventSlug: props.eventSlug, attendeeId: props.attendeeId } }"
           data-testid="edit-attendee"
           variant="ghost"
@@ -217,7 +218,7 @@ async function run(action: () => Promise<unknown>): Promise<void> {
               <!-- Locking has no other way out, and a wrong list matters to
                    every opponent who prepares against it. -->
               <AppButton
-                v-if="mayOrganise && member.army_list_locked"
+                v-if="mayChange && member.army_list_locked"
                 :data-testid="`unlock-${member.id}`"
                 variant="secondary"
                 size="sm"
@@ -242,7 +243,7 @@ async function run(action: () => Promise<unknown>): Promise<void> {
         </p>
 
         <AppButton
-          v-if="mayOrganise && !listsRevealed"
+          v-if="mayChange && !listsRevealed"
           data-testid="reveal-army-lists"
           variant="secondary"
           size="sm"

@@ -15,7 +15,7 @@ import { useMyTeam } from '@/composables/useMyTeam';
 const props = defineProps<{ eventSlug: string }>();
 
 const client = useApiClient();
-const { attendee, me, loading, refresh } = useMyTeam(() => props.eventSlug);
+const { attendee, me, loading, refresh } = useMyTeam(() => props.eventSlug, { editsOnly: true });
 
 const { data: factions } = useQuery({
   queryKey: computed(() => keys.factions(props.eventSlug)),

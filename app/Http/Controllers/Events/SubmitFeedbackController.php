@@ -20,13 +20,16 @@ class SubmitFeedbackController extends Controller
     #[UrlParam('token', 'string', 'The token from the feedback email.', example: 'aVeryLongRandomToken')]
     #[Response(['data' => ['submitted' => true]])]
     #[Response(['message' => 'Not Found.'], 404, 'The link is unknown, already used, or expired.')]
+    /**
+     * A token route names no `{event}`, so RefuseWritesToCancelledEvent cannot
+     * see the Event behind it; the invitation's Event is asked here instead.
+     */
     public function __invoke(SubmitFeedbackRequest $request, string $token): JsonResponse
     {
         $invitation = FeedbackInvitation::findByToken($token);
 
         abort_unless($invitation instanceof FeedbackInvitation && $invitation->isUsable(), 404);
 
-        // A token route names no {event}, so the API's freeze cannot see it.
         $invitation->event->ensureIsNotCancelled();
 
         DB::transaction(function () use ($invitation, $request): void {

@@ -49,36 +49,38 @@ class EventViewer
     }
 
     /**
-     * Each permission is asked lazily, so a Cancelled Event — where every one
-     * is false, because nothing in it can change (RefuseWritesToCancelledEvent)
-     * — answers without asking a policy or touching the database. The screens
-     * then hide their controls rather than offer ones the API would refuse.
+     * On a Cancelled Event nothing can change, so every permission to change
+     * something is false (RefuseWritesToCancelledEvent refuses the write
+     * anyway) and is never asked of a policy. `organise` is the exception: it
+     * also decides who reads the Organiser side — flags, tallies, Draft
+     * Rounds — and those reads stay open, so it is always the policy's real
+     * answer. The screens hide Organiser write controls with `takesChanges`.
+     *
+     * `unpublish` and `cancel` fold the Event's state into the permission, so
+     * Settings offers each control only where its endpoint would take it. The
+     * policy is asked first, so nobody else pays for the entry lookups.
      *
      * @return array<string, bool>
      */
     private static function permissionsFor(Event $event, User $user): array
     {
         $gate = Gate::forUser($user);
+        $takesChanges = $event->status !== EventStatus::Cancelled;
 
-        $permissions = [
-            'organise' => fn (): bool => $gate->allows('organise', $event),
+        $changes = [
             'register' => fn (): bool => $gate->allows('register', $event),
             'manage_organisers' => fn (): bool => $gate->allows('manageOrganisers', $event),
             'publish' => fn (): bool => $gate->allows('publish', $event),
-            // Whether the Event can go back to Draft right now, not merely
-            // whether this reader is the one who may: Settings offers the
-            // control only where the endpoint would take it. The policy is
-            // asked first, so nobody else pays for the entry lookups.
             'unpublish' => fn (): bool => $gate->allows('unpublish', $event)
                 && app(UnpublishEvent::class)->allows($event),
-            // The same fold: true only where the endpoint would accept it.
             'cancel' => fn (): bool => $gate->allows('cancel', $event)
                 && CancelEvent::allows($event),
         ];
 
-        $isFrozen = $event->status === EventStatus::Cancelled;
-
-        return array_map(fn (Closure $allows): bool => ! $isFrozen && $allows(), $permissions);
+        return [
+            'organise' => $gate->allows('organise', $event),
+            ...array_map(fn (Closure $allows): bool => $takesChanges && $allows(), $changes),
+        ];
     }
 
     /**

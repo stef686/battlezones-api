@@ -15,7 +15,7 @@ import { useMyTeam } from '@/composables/useMyTeam';
 const props = defineProps<{ eventSlug: string }>();
 
 const client = useApiClient();
-const { event, attendee, attendeeId, loading, refresh } = useMyTeam(() => props.eventSlug);
+const { event, attendee, attendeeId, loading, refresh } = useMyTeam(() => props.eventSlug, { editsOnly: true });
 
 const partyName = ref('');
 const allegiance = ref('');

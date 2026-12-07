@@ -282,6 +282,28 @@ describe('an organiser running the votes', () => {
         expect(results.text()).toContain('11');
     });
 
+    it('still reads the tallies of a cancelled event, but opens and closes nothing', async () => {
+        const routes = withPolls([
+            poll({ id: 1, is_open: false, closes_at: '2026-09-13T17:00:00Z' }),
+            poll({ id: 2, is_open: false, closes_at: null }),
+        ]);
+        stubApi({
+            ...routes,
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody(true).data, status: 'cancelled' } } },
+        });
+
+        const view = mountView(PollsView);
+        await flushPromises();
+
+        expect(view.find('[data-testid="open-poll-2"]').exists()).toBe(false);
+        expect(view.find('[data-testid="open-poll-1"]').exists()).toBe(false);
+
+        await view.get('[data-testid="show-results-1"]').trigger('click');
+        await flushPromises();
+
+        expect(view.get('[data-testid="results-1"]').text()).toContain('Sons of Terra');
+    });
+
     it('keeps tallies away from a Player entirely', async () => {
         stubApi(withPolls([poll({ id: 1, is_open: false, closes_at: '2026-09-13T17:00:00Z' })]));
         stubApi({

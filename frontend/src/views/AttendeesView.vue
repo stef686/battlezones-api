@@ -6,7 +6,7 @@ import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchAttendees, fetchEvent } from '@/api/events';
+import { fetchAttendees, fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
 import AllegianceBadge from '@/components/AllegianceBadge.vue';
 import AppAvatar from '@/components/AppAvatar.vue';
@@ -26,7 +26,8 @@ const { data: event } = useQuery({
 });
 
 /** Offered on the permission the API sent: a reader who does not run the Event is not sent the way in. */
-const mayOrganise = computed(() => event.value?.viewer?.permissions.organise === true);
+/** Every Organiser control here writes, so none is offered on a Cancelled Event. */
+const mayChange = computed(() => organiserMayChange(event.value));
 
 const search = ref('');
 const page = ref(1);
@@ -82,7 +83,7 @@ const empty = computed(() => data.value !== undefined && attendees.value.length 
         />
 
         <AppButton
-          v-if="mayOrganise"
+          v-if="mayChange"
           :to="{ name: 'attendee-add', params: { eventSlug: props.eventSlug } }"
           data-testid="add-attendee"
           variant="secondary"
