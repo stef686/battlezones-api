@@ -160,6 +160,13 @@ class GenerateRoundPairings
             throw CannotGeneratePairings::scheduleComplete();
         }
 
+        // The schedule keeps the Dropped, so count who is still standing, as
+        // Swiss does: otherwise the last one left would take a Bye a Round,
+        // free Match Points, until the schedule ran out.
+        if ($field->reject(fn (EventAttendee $attendee): bool => $attendee->isDropped())->count() < 2) {
+            throw CannotGeneratePairings::tooFewAttendees();
+        }
+
         ['pairs' => $pairs, 'byes' => $byes] = $this->withoutTheDropped($schedule->round($roundNumber));
 
         return $this->persist($event, $roundNumber, $existing, $pairs, $byes);

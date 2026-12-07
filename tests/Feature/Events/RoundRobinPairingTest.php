@@ -352,3 +352,14 @@ test('pairing a draft round again follows a drop and its reversal made since it 
     expect(byesIn($draft))->toBe([])
         ->and(pairingsOf($draft))->toBe(scheduledPairs($event, 2));
 });
+
+test('a round is not paired once fewer than two attendees are left standing', function (int $dropping) {
+    $event = roundRobinEvent(4);
+    playSchedule($event, 1);
+
+    $event->attendees()->orderBy('id')->take($dropping)->get()
+        ->each(fn (EventAttendee $attendee) => app(DropAttendee::class)->execute($attendee));
+
+    expect(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'too few Attendees');
+    expect($event->rounds()->count())->toBe(1);
+})->with(['one left' => 3, 'nobody left' => 4]);
