@@ -10,6 +10,7 @@ use App\Enums\PairingFormat;
 use App\Enums\PollType;
 use App\Enums\RegistrationMode;
 use App\Exceptions\EventFieldIsFixed;
+use App\Exceptions\EventIsCancelled;
 use App\Exceptions\EventIsDraft;
 use App\Services\RoundRobinSchedule;
 use Database\Factories\EventFactory;
@@ -406,17 +407,20 @@ class Event extends Model
     }
 
     /**
-     * A Draft is being set up, so nobody may enter it, be added to it, or be
-     * invited into it until it is published. Every way in calls this first.
-     * Only Draft: a Cancelled Event refuses entry through the freeze (#267).
+     * Nobody may enter, be added to, or be invited into an Event that is not
+     * taking people in: a Draft, still being set up, or a Cancelled Event,
+     * called off for good. Every way in calls this first.
      *
      * @throws EventIsDraft
+     * @throws EventIsCancelled
      */
-    public function ensureIsNotDraft(): void
+    public function ensureTakesEntries(): void
     {
-        if ($this->status === EventStatus::Draft) {
-            throw new EventIsDraft();
-        }
+        match ($this->status) {
+            EventStatus::Draft => throw new EventIsDraft(),
+            EventStatus::Cancelled => throw new EventIsCancelled(),
+            default => null,
+        };
     }
 
     /**
@@ -431,7 +435,7 @@ class Event extends Model
     }
 
     /**
-     * Every way in calls this, beside `ensureIsNotDraft()`, inside the
+     * Every way in calls this, beside `ensureTakesEntries()`, inside the
      * transaction that adds the Attendee.
      *
      * Round 1 is read under the same row lock publishing it takes, so the two

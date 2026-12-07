@@ -2,8 +2,10 @@
 
 namespace App\Policies;
 
+use App\Enums\EventStatus;
 use App\Enums\RegistrationMode;
 use App\Exceptions\EventFieldIsFixed;
+use App\Exceptions\EventIsCancelled;
 use App\Models\Event;
 use App\Models\EventInvite;
 use App\Models\User;
@@ -41,6 +43,10 @@ class EventPolicy
      */
     public function register(User $user, Event $event): Response|bool
     {
+        if ($event->status === EventStatus::Cancelled) {
+            return Response::deny((new EventIsCancelled())->getMessage());
+        }
+
         if ($event->fieldIsFixed()) {
             return Response::deny(EventFieldIsFixed::roundRobin()->getMessage());
         }
