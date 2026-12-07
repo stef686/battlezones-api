@@ -7,6 +7,7 @@ use App\Models\EventScoreType;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Write an Event's whole scoring set in one transaction.
@@ -19,15 +20,35 @@ use Illuminate\Support\Str;
 class ReplaceEventScoreTypes
 {
     /**
+     * Said once Results are in, before what was refused.
+     */
+    public const SUBMITTED_COLUMNS_FIXED = 'Results are in, so the columns Players enter are fixed.';
+
+    public function __construct(private StoreGameScores $storeGameScores) {}
+
+    /**
      * @param  list<array<string, mixed>>  $rows
      * @return Collection<int, EventScoreType>
      */
     public function execute(Event $event, array $rows): Collection
     {
         DB::transaction(function () use ($event, $rows): void {
+            // Held until commit, and taken by a Result submission too: a first
+            // Result cannot land between this check and the write, nor be
+            // checked against columns this is about to change.
+            Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
+
             $existing = $event->scoreTypes()->get()->keyBy('id');
+
+            $refusals = $this->submittedColumnChanges($event, $existing, $rows);
+
+            if ($refusals !== []) {
+                throw ValidationException::withMessages($refusals);
+            }
+
             $rankingOrder = 0;
             $kept = [];
+            $added = [];
 
             foreach ($rows as $displayOrder => $row) {
                 $scoreType = isset($row['id'])
@@ -61,15 +82,82 @@ class ReplaceEventScoreTypes
                 ])->save();
 
                 $kept[] = $scoreType->getKey();
+
+                if ($scoreType->wasRecentlyCreated && $derived) {
+                    $added[] = $scoreType;
+                }
             }
 
             // Whatever the Organiser left out is gone. A column Games have
             // been scored on never reaches here: the request refuses to drop
             // one, because its scores would cascade away with it.
             $event->scoreTypes()->whereNotIn('id', $kept)->delete();
+
+            // A worked-out column is worked out for the Games already played,
+            // once the set it is worked out from is final.
+            foreach ($added as $scoreType) {
+                $this->storeGameScores->backfillDerived($scoreType);
+            }
         });
 
         return $event->scoreTypes()->withExists('scores')->orderBy('display_order')->get();
+    }
+
+    /**
+     * Once any Game has a Result, the columns Players enter are fixed.
+     *
+     * A Result carries a value for every submitted Score Type, for every
+     * Attendee. Adding one would leave every earlier Result without it, so none
+     * could be corrected without inventing a value; removing one, or switching
+     * a column between entered and worked out, changes what a Result is under
+     * the Results already in. Everything else stays editable.
+     *
+     * An addition is keyed under its `is_derived`, beside the picker that
+     * says how the row is scored, since a client shows errors by field.
+     *
+     * @param  Collection<int, EventScoreType>  $existing
+     * @param  list<array<string, mixed>>  $rows
+     * @return array<string, string>
+     */
+    private function submittedColumnChanges(Event $event, Collection $existing, array $rows): array
+    {
+        if (! $event->hasResults()) {
+            return [];
+        }
+
+        $refusals = [];
+        $kept = [];
+
+        foreach ($rows as $index => $row) {
+            // Read as the write below reads it, so the check and the write
+            // cannot disagree about what a row is.
+            $derived = (bool) $row['is_derived'];
+            $scoreType = isset($row['id']) ? $existing->get((int) $row['id']) : null;
+
+            if ($scoreType === null) {
+                if (! $derived) {
+                    $refusals["score_types.{$index}.is_derived"] = self::SUBMITTED_COLUMNS_FIXED." {$row['name']} cannot be added.";
+                }
+
+                continue;
+            }
+
+            $kept[] = $scoreType->getKey();
+
+            if ($scoreType->is_derived !== $derived) {
+                $refusals["score_types.{$index}.is_derived"] = self::SUBMITTED_COLUMNS_FIXED." {$scoreType->name} cannot be switched between entered and worked out.";
+            }
+        }
+
+        $removed = $existing
+            ->reject(fn (EventScoreType $scoreType): bool => $scoreType->is_derived || in_array($scoreType->getKey(), $kept, true))
+            ->pluck('name');
+
+        if ($removed->isNotEmpty()) {
+            $refusals['score_types'] = self::SUBMITTED_COLUMNS_FIXED.' '.$removed->implode(', ').' cannot be removed.';
+        }
+
+        return $refusals;
     }
 
     /**

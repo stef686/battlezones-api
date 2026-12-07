@@ -76,16 +76,20 @@ class StoreGameResultController extends Controller
     #[Response(status: 403, content: ['message' => 'An organiser enters the result for a bye.'], description: 'A Player tried to submit a Bye\'s result.')]
     public function __invoke(SubmitGameResultRequest $request, Event $event, Game $game): JsonResponse
     {
-        $scoresByAttendee = $request->scoresByAttendeeId();
-
         /** @var User $submitter */
         $submitter = $request->user();
 
         try {
-            DB::transaction(function () use ($game, $submitter, $scoresByAttendee): void {
+            DB::transaction(function () use ($request, $event, $game, $submitter): void {
+                // The lock replacing the Score Types takes: whichever goes
+                // first, the other sees what it wrote. Here, that means the
+                // Result is checked again against the columns as they stand.
+                Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
+                $request->ensureStillWhole();
+
                 $this->claimSubmission($game, $submitter);
 
-                $this->storeGameScores->execute($game, $scoresByAttendee);
+                $this->storeGameScores->execute($game, $request->scoresByAttendeeId());
             });
         } catch (ResultAlreadySubmitted $conflict) {
             // Answered with the Game as it stands, in the shape a successful

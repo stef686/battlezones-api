@@ -9,6 +9,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Shared shape of a Game result write, whether a Player submits it or an
@@ -106,16 +107,50 @@ abstract class GameResultRequest extends FormRequest
     }
 
     /**
-     * A Result is whole or absent: a value for every submitted Score Type,
-     * for every Attendee in the Game. A partial write is a half-recorded Game
-     * rather than a smaller version of a valid one, and would leave derived
-     * scores with nothing to be worked out from.
+     * The Result is still whole against the Event's columns as they stand.
+     *
+     * Validation reads the columns before the write's transaction opens. A
+     * writer that holds the Event's row lock calls this again inside it, so a
+     * column changed in between is caught rather than written around.
+     *
+     * @throws ValidationException
      */
+    public function ensureStillWhole(): void
+    {
+        $problems = $this->wholenessProblems();
+
+        if ($problems !== []) {
+            throw ValidationException::withMessages($problems);
+        }
+    }
+
     private function validateScores(Validator $validator): void
     {
         if ($validator->errors()->isNotEmpty()) {
             return;
         }
+
+        foreach ($this->wholenessProblems() as $key => $messages) {
+            foreach ($messages as $message) {
+                $validator->errors()->add($key, $message);
+            }
+        }
+    }
+
+    /**
+     * A Result is whole or absent: a value for every submitted Score Type,
+     * for every Attendee in the Game. A partial write is a half-recorded Game
+     * rather than a smaller version of a valid one, and would leave derived
+     * scores with nothing to be worked out from.
+     *
+     * @return array<string, list<string>>
+     */
+    private function wholenessProblems(): array
+    {
+        $problems = [];
+        $add = function (string $key, string $message) use (&$problems): void {
+            $problems[$key][] = $message;
+        };
 
         $scoreTypes = $this->scoreTypes();
         $submittedScoreTypes = $scoreTypes->reject(fn (EventScoreType $scoreType): bool => $scoreType->is_derived);
@@ -132,9 +167,9 @@ abstract class GameResultRequest extends FormRequest
             ->values();
 
         if ($submittedIds->all() !== $attendeeIds->all()) {
-            $validator->errors()->add('scores', 'Scores must be submitted for every attendee in this game.');
+            $add('scores', 'Scores must be submitted for every attendee in this game.');
 
-            return;
+            return $problems;
         }
 
         foreach ($submitted as $attendeeId => $scores) {
@@ -142,21 +177,23 @@ abstract class GameResultRequest extends FormRequest
                 $scoreType = $scoreTypes->get($slug);
 
                 if (! $scoreType instanceof EventScoreType) {
-                    $validator->errors()->add("scores.{$attendeeId}.{$slug}", 'This event has no such score type.');
+                    $add("scores.{$attendeeId}.{$slug}", 'This event has no such score type.');
 
                     continue;
                 }
 
                 if ($scoreType->is_derived) {
-                    $validator->errors()->add("scores.{$attendeeId}.{$slug}", "{$scoreType->name} is calculated from the submitted scores and cannot be supplied.");
+                    $add("scores.{$attendeeId}.{$slug}", "{$scoreType->name} is calculated from the submitted scores and cannot be supplied.");
                 }
             }
 
             foreach ($submittedScoreTypes as $slug => $scoreType) {
                 if (! array_key_exists($slug, $scores)) {
-                    $validator->errors()->add("scores.{$attendeeId}.{$slug}", "Enter {$scoreType->name} for every team.");
+                    $add("scores.{$attendeeId}.{$slug}", "Enter {$scoreType->name} for every team.");
                 }
             }
         }
+
+        return $problems;
     }
 }

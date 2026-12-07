@@ -2,9 +2,11 @@
 
 namespace App\Actions\Events;
 
+use App\Models\EventAttendee;
 use App\Models\EventScoreType;
 use App\Models\Game;
 use App\Models\GameScore;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
@@ -132,6 +134,88 @@ class StoreGameScores
                 );
             }
         }
+    }
+
+    /**
+     * Work a newly added derived column out for every Game that already has
+     * one: each Bye, which takes its win, and each Game with a Result, by the
+     * same comparison a submission makes. Without this, a column added after
+     * Round 1 would rank the Standings on totals from part of the Event.
+     *
+     * One read of the Games and one of the scores compared, however many
+     * Games the Event has, and one write.
+     */
+    public function backfillDerived(EventScoreType $derived): void
+    {
+        if (! $derived->is_derived || $derived->win_points === null) {
+            return;
+        }
+
+        $event = $derived->event;
+
+        $compared = $event->scoreTypes()
+            ->where('is_derived', false)
+            ->orderBy('display_order')
+            ->first();
+
+        $games = Game::query()
+            ->whereIn('round_id', $event->rounds()->select('id'))
+            ->where(fn (Builder $query) => $query->where('is_bye', true)->orWhereNotNull('submitted_at'))
+            ->with('attendees')
+            ->get();
+
+        $comparedScores = $compared === null
+            ? collect()
+            : GameScore::query()
+                ->where('event_score_type_id', $compared->getKey())
+                ->whereIn('game_id', $games->modelKeys())
+                ->get()
+                ->groupBy('game_id');
+
+        $now = now();
+        $rows = [];
+
+        foreach ($games as $game) {
+            $points = $game->is_bye
+                ? $game->attendees->mapWithKeys(fn (EventAttendee $attendee): array => [$attendee->id => $derived->win_points])->all()
+                : $this->pointsOf($comparedScores->get($game->id, collect())->pluck('value', 'event_attendee_id')->all(), $derived);
+
+            foreach ($points as $attendeeId => $value) {
+                $rows[] = [
+                    'game_id' => $game->id,
+                    'event_attendee_id' => $attendeeId,
+                    'event_score_type_id' => $derived->getKey(),
+                    'value' => $value,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+        }
+
+        if ($rows !== []) {
+            GameScore::query()->upsert($rows, ['game_id', 'event_attendee_id', 'event_score_type_id'], ['value', 'updated_at']);
+        }
+    }
+
+    /**
+     * What each side of a two-team Game earns on a derived column, from the
+     * scores compared; nothing where there are not exactly two.
+     *
+     * @param  array<int, string>  $scores  [attendee_id => value]
+     * @return array<int, string>
+     */
+    private function pointsOf(array $scores, EventScoreType $derived): array
+    {
+        if (count($scores) !== 2) {
+            return [];
+        }
+
+        [$a, $b] = array_keys($scores);
+
+        return [
+            $a => $this->resolveMatchPoints($scores[$a], $scores[$b], $derived),
+            $b => $this->resolveMatchPoints($scores[$b], $scores[$a], $derived),
+        ];
     }
 
     private function resolveMatchPoints(string $myScore, string $theirScore, EventScoreType $type): string

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\ReplaceEventScoreTypes;
 use App\Enums\EventStatus;
 use App\Enums\RoundStatus;
 use App\Models\Event;
@@ -9,6 +10,7 @@ use App\Models\Game;
 use App\Models\GameScore;
 use App\Models\Round;
 use App\Models\User;
+use Illuminate\Validation\ValidationException;
 
 test('an organiser reads the columns their event is scored on, in the order they are shown', function () {
     $event = Event::factory()->published()->create();
@@ -628,4 +630,53 @@ test('the columns say whether the ones players enter are fixed yet', function ()
         ->getJson(route('events.score-types.index', ['event' => $scored->slug]))
         ->assertSuccessful()
         ->assertJsonPath('meta.submitted_locked', true);
+});
+
+test('a worked-out column added once results are in is worked out for every game already played, byes included', function () {
+    [$event, $game, $mine, $theirs] = submittedGame();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+
+    $loner = EventAttendee::factory()->for($event)->withMember()->create();
+    $bye = Game::factory()->for($game->round)->bye()->create();
+    $bye->attendees()->attach($loner);
+
+    $unplayed = Game::factory()->for($game->round)->create();
+    $unplayed->attendees()->attach([
+        EventAttendee::factory()->for($event)->withMember()->create()->id,
+        EventAttendee::factory()->for($event)->withMember()->create()->id,
+    ]);
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [
+                scoreTypeRow($victoryPoints),
+                scoreTypeRow(null, ['name' => 'Bonus', 'is_derived' => true, 'win_points' => 3, 'draw_points' => 1, 'loss_points' => 0]),
+            ],
+        ])
+        ->assertSuccessful();
+
+    $bonus = $event->scoreTypes()->where('slug', 'bonus')->sole();
+    $valueOf = fn (Game $scored, EventAttendee $attendee): ?string => GameScore::query()
+        ->where('game_id', $scored->id)
+        ->where('event_attendee_id', $attendee->id)
+        ->where('event_score_type_id', $bonus->id)
+        ->value('value');
+
+    // The played Game went 85-70 to $mine.
+    expect($valueOf($game, $mine))->toBe('3.00')
+        ->and($valueOf($game, $theirs))->toBe('0.00')
+        ->and($valueOf($bye, $loner))->toBe('3.00')
+        ->and(GameScore::query()->where('game_id', $unplayed->id)->exists())->toBeFalse();
+});
+
+test('the write itself refuses a new column players enter once results are in, so a result landing after validation cannot slip past', function () {
+    [$event] = submittedGame();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+
+    expect(fn () => app(ReplaceEventScoreTypes::class)->execute($event, [
+        scoreTypeRow($victoryPoints),
+        scoreTypeRow(null, ['name' => 'Painting']),
+    ]))->toThrow(ValidationException::class, 'Results are in, so the columns Players enter are fixed.');
+
+    expect($event->scoreTypes()->count())->toBe(1);
 });
