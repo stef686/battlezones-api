@@ -25,6 +25,16 @@ enum PairingFormat: string
     }
 
     /**
+     * Whether a Game between two Attendees who have already met is worth an
+     * Organiser's notice. A Round Robin meets the same pairs again on purpose
+     * once it plays past its schedule (#274), so there it says nothing.
+     */
+    public function flagsRematches(): bool
+    {
+        return $this !== self::RoundRobin;
+    }
+
+    /**
      * @return list<self>
      */
     public static function available(): array

@@ -29,9 +29,10 @@ class RoundDetailResource extends JsonResource
         // their table is a rematch learns something about how the field was
         // paired that they were never meant to be told. Non-organisers are not
         // sent the key at all, rather than sent a false — and the five-way
-        // self-join behind it is not run for them either.
+        // self-join behind it is not run for them either, nor for a format
+        // where meeting again is the plan rather than a problem.
         $isOrganiser = $this->event->isOrganisedBy($request->user('sanctum'));
-        $rematches = $isOrganiser ? $this->rematchGameIds() : [];
+        $rematches = $isOrganiser && $this->event->pairing_format->flagsRematches() ? $this->rematchGameIds() : [];
 
         $scoreTypes = $this->orderedScoreTypes($this->event);
 

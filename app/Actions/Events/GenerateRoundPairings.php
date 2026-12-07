@@ -136,7 +136,9 @@ class GenerateRoundPairings
     }
 
     /**
-     * Round $roundNumber of the schedule the Round 1 field yields.
+     * Round $roundNumber of the schedule the Round 1 field yields: slot
+     * ((k − 1) mod S) + 1 of a schedule S Rounds long, so a Round count past
+     * the schedule meets the same pairs again.
      *
      * Standings play no part: who meets whom was settled the moment Round 1
      * fixed the field, so every Round is read off the same schedule, and
@@ -156,7 +158,10 @@ class GenerateRoundPairings
 
         $schedule = new RoundRobinSchedule($field->all());
 
-        if ($roundNumber > $schedule->length()) {
+        // Without a round count the Event plays one pass. With one, it plays
+        // that many Rounds, starting the schedule again past its end (#274);
+        // `guardRoundCount()` has already refused anything beyond it.
+        if ($event->settings->roundCount === null && $roundNumber > $schedule->length()) {
             throw CannotGeneratePairings::scheduleComplete();
         }
 

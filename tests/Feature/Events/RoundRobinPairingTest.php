@@ -122,7 +122,7 @@ test('pairing ignores the standings', function () {
         ->and(pairingsOf($round))->toBe([[$a, $c], [$b, $d]]);
 });
 
-test('generating past the end of the schedule is refused', function () {
+test('with no round count, generating past the end of the schedule is refused', function () {
     $event = roundRobinEvent(4);
     playSchedule($event, 3);
 
@@ -130,6 +130,18 @@ test('generating past the end of the schedule is refused', function () {
         ->toThrow(CannotGeneratePairings::class, 'Every Attendee has met every other.');
 
     expect($event->rounds()->count())->toBe(3);
+});
+
+test('a round count above the schedule starts it again, stopping part way through the later pass', function () {
+    $event = roundRobinEvent(4, ['round_count' => 5]);
+
+    [$roundOne, $roundTwo, , $roundFour, $roundFive] = playSchedule($event, 5);
+
+    expect(pairingsOf($roundFour))->toBe(pairingsOf($roundOne))
+        ->and(pairingsOf($roundFive))->toBe(pairingsOf($roundTwo));
+
+    expect(fn () => generatePairings($event))
+        ->toThrow(CannotGeneratePairings::class, 'scheduled for 5 rounds');
 });
 
 test('a smaller round count stops part way through the schedule', function () {
@@ -199,7 +211,7 @@ test('later rounds follow the round 1 field', function () {
         ->and(collect(pairingsOf($round))->flatten())->not->toContain($straggler->id);
 });
 
-test('the event says how many rounds it will run once round 1 has fixed the field', function (?int $roundCount, int $fieldSize, ?int $expectedBefore, int $expectedAfter) {
+test('the event says how many rounds it will run', function (?int $roundCount, int $fieldSize, ?int $expectedBefore, int $expectedAfter) {
     $event = roundRobinEvent($fieldSize, ['round_count' => $roundCount]);
     $organiser = organiserOf($event);
 
@@ -215,7 +227,8 @@ test('the event says how many rounds it will run once round 1 has fixed the fiel
 })->with([
     'the whole schedule of an even field' => [null, 6, null, 5],
     'the whole schedule of an odd field' => [null, 5, null, 5],
-    'a smaller round count' => [3, 6, null, 3],
+    'a smaller round count' => [3, 6, 3, 3],
+    'a round count past the schedule' => [8, 6, 8, 8],
 ]);
 
 test('a swiss event says the round count it was given', function () {
@@ -363,3 +376,17 @@ test('a round is not paired once fewer than two attendees are left standing', fu
     expect(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'too few Attendees');
     expect($event->rounds()->count())->toBe(1);
 })->with(['one left' => 3, 'nobody left' => 4]);
+
+test('meeting again in a later pass of the schedule is not flagged as a rematch', function () {
+    $event = roundRobinEvent(4, ['round_count' => 4]);
+    playSchedule($event, 3);
+    $round = generatePairings($event);
+
+    $games = $this->actingAs(organiserOf($event))
+        ->getJson(route('events.rounds.show', ['event' => $event->slug, 'round' => $round->id]))
+        ->assertSuccessful()
+        ->json('data.games');
+
+    expect($games)->toHaveCount(2)
+        ->and(array_column($games, 'is_rematch'))->toBe([false, false]);
+});

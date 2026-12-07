@@ -550,27 +550,23 @@ class Event extends Model
     /**
      * How many Rounds the Event will run, where that is known.
      *
-     * Swiss runs to its round count, open-ended without one. A Round Robin
-     * runs its schedule, or the round count where that is smaller, but its
-     * schedule is only known once Round 1 has fixed the field (ADR 0007).
+     * Every format runs to its round count where it has one: a Round Robin
+     * stops part way through its schedule, or starts it again past its end
+     * (#274). Without one, Swiss is open-ended and a Round Robin plays its
+     * schedule once, which is only known once Round 1 has fixed the field
+     * (ADR 0007).
      */
     public function plannedRoundCount(): ?int
     {
         $roundCount = $this->settings->roundCount;
 
-        if ($this->pairing_format !== PairingFormat::RoundRobin) {
+        if ($roundCount !== null || $this->pairing_format !== PairingFormat::RoundRobin) {
             return $roundCount;
         }
 
         $fieldSize = $this->roundOneAttendeeIds()->count();
 
-        if ($fieldSize === 0) {
-            return null;
-        }
-
-        $scheduleLength = RoundRobinSchedule::lengthFor($fieldSize);
-
-        return $roundCount === null ? $scheduleLength : min($roundCount, $scheduleLength);
+        return $fieldSize === 0 ? null : RoundRobinSchedule::lengthFor($fieldSize);
     }
 
     /**

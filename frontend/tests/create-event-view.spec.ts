@@ -1116,7 +1116,7 @@ describe('how the event is played', () => {
         await view.get('[data-testid="event-allegiance"]').setValue(true);
         await view.get('[data-testid="event-pairing-format-round_robin"]').setValue(true);
 
-        expect(view.text()).toContain('Leave empty to play everyone once.');
+        expect(view.text()).toContain('Leave empty to play everyone once. More rounds than that start again from the top.');
         expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.disabled).toBe(true);
         expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.checked).toBe(false);
 

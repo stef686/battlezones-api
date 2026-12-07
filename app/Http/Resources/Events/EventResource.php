@@ -81,8 +81,9 @@ class EventResource extends JsonResource
                 // Event only, where it costs one query, never on a listing.
                 'timezone_is_fixed' => $this->resource->hasSchedule(),
                 // How many Rounds the Event will run, null while that is not
-                // known: open-ended Swiss, or a Round Robin before Round 1
-                // has fixed its field. Single Event only, as it can count.
+                // known: open-ended Swiss, or a Round Robin with no round
+                // count before Round 1 has fixed its field. Single Event only,
+                // as it can count.
                 'round_count' => $this->resource->plannedRoundCount(),
             ] : []),
         ];
