@@ -124,7 +124,7 @@ test('an Organiser enters the victory points for a Bye', async ({ page }) => {
     await expect(bye).toContainText('Ferrus Manus and partner');
     await expect(bye).toContainText('win');
 
-    await page.locator('[data-testid^="bye-score-"]').first().fill('60');
+    await page.locator('[data-testid^="score-input-"]').first().fill('60');
     await page.locator('[data-testid^="save-bye-"]').first().click();
     await expect(page.locator('[data-testid^="bye-saved-"]').first()).toBeVisible();
 

@@ -4106,6 +4106,7 @@ export interface operations {
                                 name?: string;
                                 abbreviation?: string;
                                 is_primary?: boolean;
+                                is_derived?: boolean;
                             }[];
                             games?: {
                                 id?: number;
@@ -4176,6 +4177,7 @@ export interface operations {
                                 name?: string;
                                 abbreviation?: string;
                                 is_primary?: boolean;
+                                is_derived?: boolean;
                             }[];
                             result?: {
                                 submitted_at?: string;
@@ -6063,6 +6065,7 @@ export interface operations {
                                 name?: string;
                                 abbreviation?: string;
                                 is_primary?: boolean;
+                                is_derived?: boolean;
                             }[];
                             result?: {
                                 submitted_at?: string;
@@ -6225,7 +6228,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present, and derived Score Types are rejected. */
+                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, and derived Score Types are rejected. */
                     scores: Record<string, never>;
                 };
             };
@@ -6251,6 +6254,7 @@ export interface operations {
                                 name?: string;
                                 abbreviation?: string;
                                 is_primary?: boolean;
+                                is_derived?: boolean;
                             }[];
                             result?: {
                                 submitted_at?: string;
@@ -6326,7 +6330,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present, and derived Score Types are rejected. */
+                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, and derived Score Types are rejected. */
                     scores: Record<string, never>;
                 };
             };
@@ -6352,6 +6356,7 @@ export interface operations {
                                 name?: string;
                                 abbreviation?: string;
                                 is_primary?: boolean;
+                                is_derived?: boolean;
                             }[];
                             result?: {
                                 submitted_at?: string;
@@ -6419,6 +6424,7 @@ export interface operations {
                                 name?: string;
                                 abbreviation?: string;
                                 is_primary?: boolean;
+                                is_derived?: boolean;
                             }[];
                             result?: {
                                 submitted_at?: string;

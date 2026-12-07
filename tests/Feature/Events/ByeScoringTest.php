@@ -48,6 +48,22 @@ test('an organiser enters victory points for a bye and it counts as a win', func
         ->and($scores[$matchPoints->id]->value)->toBe('3.00');
 });
 
+test('a bye entry missing a submitted score type is refused', function () {
+    [$event, $game, $attendee, $organiser, , $victoryPoints] = byeGame();
+    EventScoreType::factory()->for($event)->create(['name' => 'Secondary Objectives', 'slug' => 'secondary-objectives', 'display_order' => 2]);
+
+    $this->actingAs($organiser)
+        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $attendee->id => ['victory-points' => 60],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(["scores.{$attendee->id}.secondary-objectives" => 'Enter Secondary Objectives for every team.']);
+
+    expect(GameScore::query()->where('game_id', $game->id)->where('event_score_type_id', $victoryPoints->id)->exists())->toBeFalse();
+});
+
 test('a bye is awarded its win as soon as the round is paired', function () {
     $event = pairableEvent();
 

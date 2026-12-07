@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronLeft } from 'lucide-vue-next';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, reactive, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
@@ -9,11 +9,12 @@ import { ApiError } from '@/api/errors';
 import { fetchEvent } from '@/api/events';
 import { fetchFlags, resolveFlag, type ResultFlag } from '@/api/flags';
 import { keys } from '@/api/keys';
-import { formatScore } from '@/lib/scores';
 import { correctGameResult, type Scores } from '@/api/results';
+import { fetchScoreTypes } from '@/api/score-types';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
+import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
 
 const props = defineProps<{ eventSlug: string }>();
 
@@ -40,24 +41,21 @@ const { data: flags } = useQuery({
   retry: false,
 });
 
+/**
+ * The columns a correction is entered in. The flags list carries no Score
+ * Types, so they are read once for the Event rather than per flag.
+ */
+const { data: scoreTypes } = useQuery({
+  queryKey: computed(() => keys.scoreTypes(props.eventSlug)),
+  queryFn: () => fetchScoreTypes(client, props.eventSlug),
+  enabled: mayOrganise,
+  retry: false,
+});
+
 const queue = computed(() => flags.value ?? []);
 
-/**
- * The Victory Points as an Organiser is editing them, keyed by Attendee.
- *
- * Seeded from the stored scores rather than left blank: a correction is
- * usually one number of the pair, and retyping the other invites a new
- * mistake into a screen that exists to fix one.
- */
-const corrections = reactive<Record<number, string>>({});
-
-function editable(flag: ResultFlag): { id: number; name: string; value: string }[] {
-  return (flag.game?.attendees ?? []).map((attendee) => {
-    corrections[attendee.id] ??= formatScore(attendee.scores['victory-points'] ?? 0);
-
-    return { id: attendee.id, name: attendee.name, value: corrections[attendee.id] ?? '' };
-  });
-}
+/** Each flag's corrected scores as entered, or null while any input is empty. */
+const corrections = ref<Record<number, Scores | null>>({});
 
 const working = ref<number | null>(null);
 const problem = ref<string | null>(null);
@@ -71,19 +69,14 @@ const problem = ref<string | null>(null);
  * everyone else as a dispute still open.
  */
 async function correct(flag: ResultFlag): Promise<void> {
-  const attendees = flag.game?.attendees ?? [];
+  const scores = corrections.value[flag.id];
 
-  if (attendees.length === 0) {
+  if (scores === null || scores === undefined) {
     return;
   }
 
   working.value = flag.id;
   problem.value = null;
-
-  const scores: Scores = Object.fromEntries(attendees.map((attendee) => [
-    attendee.id,
-    { 'victory-points': Number(corrections[attendee.id] ?? 0) },
-  ]));
 
   try {
     await correctGameResult(client, props.eventSlug, flag.game_id, scores);
@@ -190,24 +183,19 @@ function title(flag: ResultFlag): string {
           Flagged by {{ queued.flagged_by.name }}
         </p>
 
-        <label
-          v-for="side in editable(queued)"
-          :key="side.id"
-          class="flex items-center justify-between gap-4"
-        >
-          <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ side.name }}</span>
-          <input
-            v-model="corrections[side.id]"
-            type="number"
-            inputmode="numeric"
-            :data-testid="`flag-score-${side.id}`"
-            class="w-24 shrink-0 rounded-lg border border-border bg-background-2 px-3 py-2.5 text-right text-lg tabular-nums text-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden"
-          >
-        </label>
+        <!-- Seeded from the stored scores: a correction is usually one number
+             out of several, and retyping the rest invites a new mistake. -->
+        <ResultScoreInputs
+          v-if="scoreTypes && queued.game"
+          v-model="corrections[queued.id]"
+          :score-types="scoreTypes"
+          :attendees="queued.game.attendees"
+          seeded
+        />
 
         <AppButton
           :data-testid="`correct-flag-${queued.id}`"
-          :disabled="working === queued.id"
+          :disabled="working === queued.id || !corrections[queued.id]"
           block
           @click="correct(queued)"
         >

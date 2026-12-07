@@ -4,7 +4,7 @@ namespace App\Http\Requests\Events;
 
 use Knuckles\Scribe\Attributes\BodyParam;
 
-#[BodyParam('scores', 'object', 'Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present, and derived Score Types are rejected.', required: true, example: ['1' => ['victory-points' => 85], '2' => ['victory-points' => 70]])]
+#[BodyParam('scores', 'object', 'Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, and derived Score Types are rejected.', required: true, example: ['1' => ['victory-points' => 85], '2' => ['victory-points' => 70]])]
 class UpdateGameResultRequest extends GameResultRequest
 {
     protected function prepareForValidation(): void

@@ -11,6 +11,7 @@ import { keys } from '@/api/keys';
 import { submitResult, type Game, type Scores } from '@/api/results';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
+import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
 import { useEventPulse } from '@/composables/useEventPulse';
 import { useSessionStore } from '@/stores/session';
 
@@ -36,7 +37,6 @@ const { data, isPending, error } = useQuery({
 });
 
 const game = computed(() => data.value?.data ?? null);
-const mine = computed(() => game.value?.attendees[0] ?? null);
 const theirs = computed(() => game.value?.attendees[1] ?? null);
 const submitted = computed(() => game.value?.result.submitted_at !== null);
 
@@ -54,8 +54,8 @@ const isBye = computed(() => game.value?.is_bye === true);
  */
 const resultsOpen = computed(() => event.value?.status === 'active' || event.value?.status === 'completed');
 
-const myScore = ref<number | null>(null);
-const theirScore = ref<number | null>(null);
+/** The result as entered, or null until every input holds a number. */
+const scores = ref<Scores | null>(null);
 const submitting = ref(false);
 const notice = ref<string | null>(null);
 const problem = ref<string | null>(null);
@@ -83,7 +83,7 @@ async function flag(): Promise<void> {
 }
 
 async function submit(): Promise<void> {
-  if (game.value === null || mine.value === null || theirs.value === null || session.viewer === null) {
+  if (game.value === null || scores.value === null || session.viewer === null) {
     return;
   }
 
@@ -91,13 +91,8 @@ async function submit(): Promise<void> {
   notice.value = null;
   problem.value = null;
 
-  const scores: Scores = {
-    [mine.value.id]: { 'victory-points': Number(myScore.value ?? 0) },
-    [theirs.value.id]: { 'victory-points': Number(theirScore.value ?? 0) },
-  };
-
   try {
-    const outcome = await submitResult(client, props.eventSlug, game.value.id, scores, session.viewer.id);
+    const outcome = await submitResult(client, props.eventSlug, game.value.id, scores.value, session.viewer.id);
 
     notice.value = outcome.status === 'conflict'
       ? outcome.message
@@ -168,7 +163,7 @@ async function submit(): Promise<void> {
           You have the bye this round.
         </p>
         <p class="mt-1 text-sm text-muted-foreground-1">
-          It counts as a win. An organiser enters the victory points, so there is nothing for you to submit.
+          It counts as a win. An organiser enters its scores, so there is nothing for you to submit.
         </p>
       </section>
 
@@ -203,35 +198,19 @@ async function submit(): Promise<void> {
         @submit.prevent="submit"
       >
         <h2 class="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-          Victory points
+          Result
         </h2>
 
-        <label class="flex items-center justify-between gap-4">
-          <span class="min-w-0 truncate text-sm text-foreground">{{ mine?.name }}</span>
-          <input
-            v-model.number="myScore"
-            type="number"
-            inputmode="numeric"
-            data-testid="my-score"
-            class="w-24 shrink-0 rounded-lg border border-border bg-background-2 px-3 py-2 text-right text-lg tabular-nums text-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden"
-          >
-        </label>
-
-        <label class="flex items-center justify-between gap-4">
-          <span class="min-w-0 truncate text-sm text-foreground">{{ theirs?.name }}</span>
-          <input
-            v-model.number="theirScore"
-            type="number"
-            inputmode="numeric"
-            data-testid="their-score"
-            class="w-24 shrink-0 rounded-lg border border-border bg-background-2 px-3 py-2 text-right text-lg tabular-nums text-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden"
-          >
-        </label>
+        <ResultScoreInputs
+          v-model="scores"
+          :score-types="game.score_types"
+          :attendees="game.attendees"
+        />
 
         <AppButton
           type="submit"
           data-testid="submit-result"
-          :disabled="submitting"
+          :disabled="submitting || scores === null"
           block
         >
           {{ submitting ? 'Sending…' : 'Submit result' }}

@@ -54,6 +54,8 @@ The Event screen lists no destinations either — the nav owns Rounds, Standings
 ## Score columns come from the Event, never from a hard-coded slug
 An Event declares its own Score Types, so no screen names one. The Round and Game screens read `score_types` off the payload (`listedColumns` for a listing, all of them on a Game); the Standings derive theirs from the scores in hand with `columnsOf` in `api/standings.ts`, taking every column any Attendee has a score under. Headings are `columnLabel`, initials of a multi-word name and the first three letters of a single-word one.
 
+Result forms follow the same rule through `ResultScoreInputs`: My game and the Bye entry take the Score Types off the Game or Round payload (each carries `is_derived`), and the Flags screen reads them once with `fetchScoreTypes`, since the flags list has none.
+
 A hard-coded 'match-points'/'victory-points' pair shows two columns of dashes to every Event scored on anything else — which is exactly what the Standings did until this was fixed.
 
 An absent score renders an em dash, never a zero: a Game nobody has played would otherwise read as a nil-all somebody actually played. A zero that was entered still reads as a zero.

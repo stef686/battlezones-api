@@ -65,3 +65,11 @@ is what the API answers to.
   it already resolved (see `.ai/rules/resources-events.md`). This is the editor: the flag an
   Organiser toggles is the flag stored, and resolving it here would show them a decision they had
   not made as one they had.
+- **The submitted columns are fixed once any Game has a Result.** A Result carries a value for every
+  submitted Score Type (see `CONTEXT.md`), so adding one mid-Event would leave every earlier Result
+  partial, and a correction to one of them could not be resubmitted without inventing a value.
+  Removing one is already refused by the scored-column guard. So once a Result exists, a write that
+  adds, removes, or flips `is_derived` on a submitted column is a validation failure; renaming,
+  reordering, abbreviations and derived columns stay open. A Bye's auto-awarded Match Points are not
+  a Result and do not close the set. Backfilling zeros or leaving earlier Results partial were the
+  alternatives: the first makes up tiebreak scores, the second breaks the whole-or-absent rule.

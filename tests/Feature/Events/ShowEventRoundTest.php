@@ -168,6 +168,7 @@ test('it names the score columns a round is played on, whether or not results ar
 
     expect(array_column($response->json('data.score_types'), 'slug'))
         ->toBe(['match-points', 'victory-points'])
+        ->and(array_column($response->json('data.score_types'), 'is_derived'))->toBe([true, false])
         // Nothing has been scored, and the columns are sent all the same: the
         // screen shows a Game waiting on two numbers, not a Game with none.
         ->and($response->json('data.games.0.attendees.0.scores'))->toBe([]);

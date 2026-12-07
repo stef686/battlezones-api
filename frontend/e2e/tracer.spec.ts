@@ -38,8 +38,8 @@ test('a Player logs in, finds their table, submits a result, and sees the standi
         .evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
     expect(tableSize).toBeGreaterThan(opponentSize * 2);
 
-    await page.getByTestId('my-score').fill('85');
-    await page.getByTestId('their-score').fill('70');
+    await page.locator('[data-testid^="score-input-"]').first().fill('85');
+    await page.locator('[data-testid^="score-input-"]').nth(1).fill('70');
     await page.getByTestId('submit-result').click();
 
     await expect(page.getByTestId('result-submitted')).toBeVisible();
