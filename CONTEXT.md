@@ -48,7 +48,7 @@ An Organiser's change to a Result already submitted. Only an Organiser corrects;
 _Avoid_: Edit, amendment, override
 
 **Bye**:
-A Game with a single Attendee, created when an Event's Attendee count leaves someone unpairable. It counts as a win, and its Result is entered by an organiser rather than submitted by Players.
+A Game with a single Attendee, created when an Event's Attendee count leaves someone unpairable. It counts as a win, and its Result is entered by an organiser rather than submitted by Players. In Swiss and Random it goes to the lowest placed Attendee in Standings who has not yet had one, chosen by chance among any tied there; nobody has a second until everyone has had one.
 _Avoid_: Ghost game, walkover
 
 **Pairing**:
@@ -58,6 +58,22 @@ _Avoid_: Draw, matchmaking; discard, reset or repair (for pairing a Draft Round 
 **Round Robin**:
 A pairing format in which every Attendee meets every other once over a fixed schedule — or, where the Event opposes Allegiances, every Attendee of the other Allegiance, the larger side taking Byes. An opponent left without a Game by a Drop gets a Bye. An Event may set fewer Rounds than the schedule holds, stopping part way, or more, in which case the schedule starts again from its beginning and the same pairs meet again. The whole schedule follows from the field as it stands when the first Round goes Live, so from then on nobody can enter, Organisers included; until then, pairing the first Round again takes in late entries.
 _Avoid_: League, all-play-all
+
+**Knockout**:
+A pairing format in which the loser of each Game is out of the Event and the winners meet in the next Round, until one Attendee remains. The whole Event is Knockout from its first Round; how many Rounds it runs follows from the size of the field, not from the Organiser. A Game is won by the Attendee ahead on the first ranked Score Type that separates them, taken in the same order Standings are ranked in; where every ranked Score Type is level, an Organiser names the Attendee who advances, and the Result itself still stands as a draw. Where the field is not a power of two, every Bye falls in the first Round — just enough of them that the second Round is — so nobody has more than one and none come late. A Knockout Event never opposes Allegiances, since nothing could keep its later Games opposed. The field is fixed when the first Round goes Live, after which nobody can enter, Organisers included; until then, pairing the first Round again takes in late entries. The bracket is fixed by the first Round: the winners of neighbouring Games meet next, so every path to the final is known from the start, and only the first Round's Games can be swapped. An Attendee whose due opponent has Dropped gets a Bye. A Drop can be reversed only until the next Round goes Live: after that, the slot has gone to someone else. Likewise a Correction, or a change to the Organiser's choice on a level Game, cannot change who advanced once the next Round is Live; while it is Draft, the next Round is paired again to follow.
+_Avoid_: Bracket (for the format), single elimination, top cut (a Knockout stage after other Rounds, which this is not)
+
+**Eliminated**:
+Out of a Knockout Event, either by losing a Game or by a Drop, as of a particular Round: the Round of the lost Game, or the Round a Dropped Attendee would next have played. An Eliminated Attendee is never paired again.
+_Avoid_: Knocked out, out, lost (a Game can be lost without anyone being Eliminated outside Knockout)
+
+**Random**:
+A pairing format in which each Round is paired by chance, without regard to Standings. Its Organisers choose whether Rematches are avoided, and they are unless turned off; the choice can change at any time and governs only Rounds paired from then on. Standings are ranked as in any other format.
+_Avoid_: Casual, shuffle
+
+**Rematch**:
+A Game between Attendees who have already met in an earlier Round of the same Event. Avoided wherever any other pairing exists, except where a Random Event's Organisers allow them or a Round Robin plays past its schedule.
+_Avoid_: Repeat pairing
 
 **Allegiance**:
 The side an Attendee fights for in Events whose setting divides the field in two (for Horus Heresy, Loyalist or Traitor). Where an Event opposes allegiances, every Game must be between opposed Attendees, and this outranks keeping Attendees on equal scores together.
@@ -72,7 +88,7 @@ The derived Score Type expressing the outcome of a Game — win, draw, or loss �
 _Avoid_: W/L/D, record, points (unqualified)
 
 **Standing**:
-An Attendee's ranked position in an Event, with its accumulated total per Score Type. Ranked on Match Points first, with other Score Types as tiebreakers; Attendees on equal scores share a position.
+An Attendee's ranked position in an Event, with its accumulated total per Score Type. Ranked on Match Points first, with other Score Types as tiebreakers; Attendees on equal scores share a position. A Knockout Event ranks instead on how far each Attendee got: the last one standing first, then by the Round they were Eliminated in, latest first, with those Eliminated in the same Round sharing a position. Their totals are still shown but rank nothing.
 _Avoid_: Leaderboard entry, ranking, placing
 
 **Invite**:
