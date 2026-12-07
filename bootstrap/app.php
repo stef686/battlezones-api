@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Middleware\RefuseWritesToCancelledEvent;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -24,7 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Reads the bound {event}, so it must follow route binding whatever
+        // order the route's own middleware is listed in.
+        $middleware->api(append: [RefuseWritesToCancelledEvent::class]);
+        $middleware->appendToPriorityList(SubstituteBindings::class, RefuseWritesToCancelledEvent::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(function (Request $request): bool {

@@ -408,6 +408,23 @@ describe('the my team hub', () => {
         expect(view.find('[data-testid="painting-row"]').exists()).toBe(false);
     });
 
+    it('still says where the entry stood in a cancelled event, but opens nothing to change it', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/attendees/9`]: { status: 200, body: ATTENDEE },
+            [`/api/events/${EVENT_SLUG}/polls`]: { status: 200, body: PAINTING_POLL },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody({ status: 'cancelled', viewer: ENTERED.data.viewer }) },
+        });
+
+        const view = mountView(MyTeamView);
+        await flushPromises();
+
+        for (const row of ['team-details-row', 'my-details-row', 'my-list-row', 'partner-row', 'painting-row']) {
+            expect(view.get(`[data-testid="${row}"]`).element.tagName).not.toBe('A');
+        }
+
+        expect(view.get('[data-testid="my-details-row"]').text()).toContain('Imperial Fists');
+    });
+
     it('sends a reader who has not entered to the entry form', async () => {
         stubApi({
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
@@ -444,6 +461,18 @@ describe('the my team screens', () => {
 
     beforeEach(async () => {
         await router.push(`/events/${EVENT_SLUG}/my-team/details`);
+    });
+
+    it('sends a player back to the hub from a screen that would change a cancelled event', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/attendees/9`]: { status: 200, body: ATTENDEE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody({ status: 'cancelled', viewer: ENTERED.data.viewer }) },
+        });
+
+        mountView(TeamDetailsView);
+        await flushPromises();
+
+        await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('my-team'));
     });
 
     it('saves the team name and allegiance', async () => {

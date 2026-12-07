@@ -113,7 +113,7 @@ test('only a draft can be published', function (EventStatus $status) {
         ->assertOnlyJsonValidationErrors(['status']);
 
     expect($event->refresh()->status)->toBe($status);
-})->with([EventStatus::Published, EventStatus::Active, EventStatus::Completed, EventStatus::Cancelled]);
+})->with([EventStatus::Published, EventStatus::Active, EventStatus::Completed]);
 
 test('once published, players can find the event and enter it', function () {
     $event = publishableDraft(['registration_mode' => RegistrationMode::Open, 'registration_closes_at' => null]);

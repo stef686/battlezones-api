@@ -9,6 +9,7 @@ use App\Enums\EventStatus;
 use App\Enums\PairingFormat;
 use App\Enums\PollType;
 use App\Enums\RegistrationMode;
+use App\Exceptions\CancelledEventIsReadOnly;
 use App\Exceptions\EventFieldIsFixed;
 use App\Exceptions\EventIsCancelled;
 use App\Exceptions\EventIsDraft;
@@ -421,6 +422,21 @@ class Event extends Model
             EventStatus::Cancelled => throw new EventIsCancelled(),
             default => null,
         };
+    }
+
+    /**
+     * A Cancelled Event stands as the record of what was there, so nothing in
+     * it may change, for anyone. Every Event-scoped API write is refused by
+     * RefuseWritesToCancelledEvent; a write reached some other way (a token
+     * link that names no Event in its route) calls this itself.
+     *
+     * @throws CancelledEventIsReadOnly
+     */
+    public function ensureIsNotCancelled(): void
+    {
+        if ($this->status === EventStatus::Cancelled) {
+            throw new CancelledEventIsReadOnly();
+        }
     }
 
     /**

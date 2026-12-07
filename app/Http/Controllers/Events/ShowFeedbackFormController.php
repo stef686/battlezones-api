@@ -27,11 +27,15 @@ class ShowFeedbackFormController extends Controller
         ]],
     ]])]
     #[Response(['message' => 'Not Found.'], 404, 'The link is unknown, already used, or expired.')]
+    #[Response(['message' => 'This event was cancelled, so nothing in it can change.'], 422, 'The Event was cancelled.')]
     public function __invoke(string $token): JsonResponse
     {
         $invitation = FeedbackInvitation::findByToken($token);
 
         abort_unless($invitation instanceof FeedbackInvitation && $invitation->isUsable(), 404);
+
+        // A token route names no {event}, so the API's freeze cannot see it.
+        $invitation->event->ensureIsNotCancelled();
 
         $questions = FeedbackQuestion::query()->orderBy('display_order')->orderBy('id')->get();
 

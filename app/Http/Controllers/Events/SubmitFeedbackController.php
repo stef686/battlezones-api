@@ -26,6 +26,9 @@ class SubmitFeedbackController extends Controller
 
         abort_unless($invitation instanceof FeedbackInvitation && $invitation->isUsable(), 404);
 
+        // A token route names no {event}, so the API's freeze cannot see it.
+        $invitation->event->ensureIsNotCancelled();
+
         DB::transaction(function () use ($invitation, $request): void {
             foreach ($request->answers() as $answer) {
                 FeedbackResponse::query()->create([

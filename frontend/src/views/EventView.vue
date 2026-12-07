@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchEvent } from '@/api/events';
+import { fetchEvent, takesChanges } from '@/api/events';
 import { keys } from '@/api/keys';
 import { fetchPolls } from '@/api/polls';
 import type { Game } from '@/api/results';
@@ -69,12 +69,15 @@ const viewer = computed(() => event.value?.viewer ?? null);
  * My game is not a nav chip — it only means anything while a Round is live —
  * so it is a call-to-action here instead, in the same idiom as the open vote.
  * Read only for a viewer who has entered, exactly as the Polls query is
- * gated on there being a viewer at all: nobody else has a game to be on.
+ * gated on there being a viewer at all: nobody else has a game to be on. Nor
+ * in a Cancelled Event, whose Games are a record rather than still in play.
  */
 const { data: myGame } = useQuery({
   queryKey: computed(() => keys.myGame(props.eventSlug)),
   queryFn: () => client.get<{ data: Game | null }>(`/api/events/${props.eventSlug}/my-game`),
-  enabled: computed(() => event.value?.viewer?.is_attendee === true),
+  enabled: computed(() => event.value !== undefined
+    && takesChanges(event.value)
+    && event.value.viewer?.is_attendee === true),
   retry: false,
 });
 

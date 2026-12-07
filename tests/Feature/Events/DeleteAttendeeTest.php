@@ -202,8 +202,20 @@ test('players are told only while the event is open or under way', function (Eve
     'published' => [EventStatus::Published, true],
     'active' => [EventStatus::Active, true],
     'completed' => [EventStatus::Completed, false],
-    'cancelled' => [EventStatus::Cancelled, false],
 ]);
+
+test('an admin removing a team from a cancelled event tells nobody', function () {
+    Notification::fake();
+
+    [$event, $attendee] = neverPairedTeam();
+    $event->update(['status' => EventStatus::Cancelled]);
+
+    // The API takes no writes to a Cancelled Event; Filament is the way in.
+    app(DeleteAttendee::class)->execute($attendee, User::factory()->admin()->create());
+
+    expect($attendee->exists())->toBeFalse();
+    Notification::assertNothingSent();
+});
 
 test('nobody is told when the delete rolls back', function () {
     Notification::fake();
