@@ -40,6 +40,7 @@ class GameDetailResource extends JsonResource
                 'id' => $this->round->id,
                 'number' => $this->round->number,
                 'name' => $this->round->name,
+                'status' => $this->round->status->value,
             ],
             'score_types' => $this->serialiseScoreTypes(
                 $scoreTypes,

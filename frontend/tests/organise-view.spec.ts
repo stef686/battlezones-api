@@ -365,8 +365,34 @@ describe('scoring a bye', () => {
         await view.get('[data-testid="save-bye-21"]').trigger('click');
         await flushPromises();
 
-        expect(view.get('[data-testid="organise-problem"]').text()).toContain('already been submitted');
+        expect(view.get('[data-testid="organise-problem"]').text()).toContain('entered this result first');
         expect(view.find('[data-testid="bye-saved-21"]').exists()).toBe(false);
+    });
+
+    it('rereads the round after losing the race, so the next save corrects the bye rather than submitting it again', async () => {
+        const fetch = stubApi({
+            ...withBye(),
+            [`/api/events/${EVENT_SLUG}/games/21/result`]: {
+                status: 409,
+                body: {
+                    message: 'A result has already been submitted for this game. Flag it if it needs correcting.',
+                    data: { id: 21, is_bye: true, result: { submitted_at: '2026-09-12T12:10:00Z', submitted_by: { id: 99, name: 'Grace Hopper' }, edited_at: null, is_flagged: false }, attendees: [] },
+                },
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        const roundReads = () => fetch.mock.calls.filter(([url]) => String(url).endsWith('/rounds/3')).length;
+        const before = roundReads();
+
+        await view.get('[data-testid="score-input-11-kill-points"]').setValue('60');
+        await view.get('[data-testid="score-input-11-secondary-objectives"]').setValue('4');
+        await view.get('[data-testid="save-bye-21"]').trigger('click');
+        await flushPromises();
+
+        expect(roundReads()).toBeGreaterThan(before);
     });
 
     it('says the points were saved, so an Organiser knows before leaving the screen', async () => {

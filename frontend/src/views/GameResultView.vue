@@ -16,7 +16,7 @@ import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import { fetchEvent } from '@/api/events';
 import { keys } from '@/api/keys';
-import { conflictingGame, fetchGame, submitResult, type Game, type Scores } from '@/api/results';
+import { acceptsFirstResult, conflictingGame, fetchGame, submitResult, type Game, type Scores } from '@/api/results';
 import { tableLabel } from '@/api/rounds';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
@@ -66,9 +66,26 @@ const missing = computed(() => {
   return gameError.value instanceof ApiError && gameError.value.kind === 'not_found';
 });
 
-const failure = computed(() => eventError.value ?? gameError.value ?? null);
+const failure = computed(() => {
+  const caught = eventError.value ?? gameError.value ?? null;
+
+  if (caught === null) {
+    return null;
+  }
+
+  return caught instanceof ApiError ? caught.message : 'That could not be loaded.';
+});
 
 const hasResult = computed(() => game.value?.result.submitted_at != null);
+
+/** Whether the API would take a first Result for this Game now. */
+const accepting = computed(() => game.value !== undefined && acceptsFirstResult(game.value, event.value?.status));
+
+/**
+ * The API tells a late Player to flag the Result. An Organiser corrects one
+ * rather than flagging it to themselves, so they are told what happened.
+ */
+const ORGANISER_CONFLICT = 'Somebody else entered this result first. It stands as shown.';
 
 /** The Result as entered, or null until every input holds a number. */
 const scores = ref<Scores | null>(null);
@@ -88,9 +105,9 @@ async function settle(stored: Game): Promise<void> {
  * Somebody else submitted first. Their Result stands, so it is what the
  * screen shows, with the reason, rather than a form for a Result already in.
  */
-async function showStanding(stored: Game, message: string): Promise<void> {
+async function showStanding(stored: Game): Promise<void> {
   await settle(stored);
-  problem.value = message;
+  problem.value = ORGANISER_CONFLICT;
 }
 
 async function submit(): Promise<void> {
@@ -105,7 +122,7 @@ async function submit(): Promise<void> {
     const outcome = await submitResult(client, props.eventSlug, game.value.id, scores.value, session.viewer.id);
 
     if (outcome.status === 'conflict') {
-      await showStanding(outcome.game, outcome.message);
+      await showStanding(outcome.game);
 
       return;
     }
@@ -116,7 +133,7 @@ async function submit(): Promise<void> {
     const standing = conflictingGame(caught);
 
     if (standing !== null) {
-      await showStanding(standing, (caught as ApiError).message);
+      await showStanding(standing);
     } else {
       problem.value = caught instanceof ApiError ? caught.message : 'That could not be sent.';
     }
@@ -146,7 +163,7 @@ async function submit(): Promise<void> {
       role="alert"
       class="text-destructive"
     >
-      {{ (failure as ApiError).message }}
+      {{ failure }}
     </p>
 
     <template v-else-if="game">
@@ -184,6 +201,16 @@ async function submit(): Promise<void> {
           :columns="game.score_types"
         />
       </div>
+
+      <!-- An Organiser can read a Game before the API would take its
+           Result; a form then could only fail, so the screen says why. -->
+      <p
+        v-else-if="!accepting"
+        data-testid="game-result-not-open"
+        class="text-sm text-muted-foreground-1"
+      >
+        A result can be entered once its round is live and the event is under way.
+      </p>
 
       <form
         v-else

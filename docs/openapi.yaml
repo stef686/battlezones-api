@@ -2493,6 +2493,8 @@ paths:
                             type: integer
                           name:
                             type: string
+                          status:
+                            type: string
                       score_types:
                         type: array
                         items:
@@ -4949,6 +4951,8 @@ paths:
                                 type: integer
                               name:
                                 type: string
+                              status:
+                                type: string
                           score_types:
                             type: array
                             items:
@@ -5192,6 +5196,8 @@ paths:
                             type: integer
                           name:
                             type: string
+                          status:
+                            type: string
                       score_types:
                         type: array
                         items:
@@ -5307,6 +5313,8 @@ paths:
                           number:
                             type: integer
                           name:
+                            type: string
+                          status:
                             type: string
                       score_types:
                         type: array
@@ -5440,6 +5448,8 @@ paths:
                           number:
                             type: integer
                           name:
+                            type: string
+                          status:
                             type: string
                       score_types:
                         type: array

@@ -8,7 +8,7 @@ import { fetchEvent } from '@/api/events';
 import { fetchFlags } from '@/api/flags';
 import { keys } from '@/api/keys';
 import { fetchRound, fetchRounds, type Pairing } from '@/api/rounds';
-import { correctGameResult, submitResult, type Scores } from '@/api/results';
+import { conflictingGame, correctGameResult, submitResult, type Scores } from '@/api/results';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import AppLinkRow from '@/components/AppLinkRow.vue';
@@ -143,6 +143,12 @@ const scoringBye = ref<number | null>(null);
  */
 const savedByes = ref<number[]>([]);
 
+/**
+ * The API tells a late Player to flag the Result. An Organiser corrects one
+ * instead, which saving again now does.
+ */
+const BYE_CONFLICT = 'Somebody else entered this result first. Save again to correct it.';
+
 async function scoreBye(pairing: Pairing): Promise<void> {
   const scores = byeScores.value[pairing.id];
 
@@ -161,7 +167,7 @@ async function scoreBye(pairing: Pairing): Promise<void> {
       const outcome = await submitResult(client, props.eventSlug, pairing.id, scores, session.viewer.id);
 
       if (outcome.status === 'conflict') {
-        problem.value = outcome.message;
+        problem.value = BYE_CONFLICT;
       }
     } else {
       await correctGameResult(client, props.eventSlug, pairing.id, scores);
@@ -174,7 +180,14 @@ async function scoreBye(pairing: Pairing): Promise<void> {
       savedByes.value = [...savedByes.value, pairing.id];
     }
   } catch (caught) {
-    problem.value = caught instanceof ApiError ? caught.message : 'Those scores could not be saved.';
+    if (conflictingGame(caught) !== null) {
+      // Reread the Round, so the Bye is known to have its Result and the
+      // next save corrects it rather than losing the same race again.
+      await queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) });
+      problem.value = BYE_CONFLICT;
+    } else {
+      problem.value = caught instanceof ApiError ? caught.message : 'Those scores could not be saved.';
+    }
   } finally {
     scoringBye.value = null;
   }
