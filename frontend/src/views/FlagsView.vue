@@ -6,7 +6,7 @@ import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchEvent } from '@/api/events';
+import { fetchEvent, organiserMayChange } from '@/api/events';
 import { fetchFlags, resolveFlag, type ResultFlag } from '@/api/flags';
 import { keys } from '@/api/keys';
 import { correctGameResult, type Scores } from '@/api/results';
@@ -33,6 +33,9 @@ const { data: event, isPending: eventPending } = useQuery({
  */
 const mayOrganise = computed(() => event.value?.viewer?.permissions.organise === true);
 const forbidden = computed(() => event.value !== undefined && !mayOrganise.value);
+
+/** A Cancelled Event's disputes are still read here, but none can be settled. */
+const mayChange = computed(() => organiserMayChange(event.value));
 
 const { data: flags } = useQuery({
   queryKey: computed(() => keys.flags(props.eventSlug)),
@@ -195,36 +198,38 @@ function title(flag: ResultFlag): string {
           Flagged by {{ queued.flagged_by.name }}
         </p>
 
-        <!-- Seeded from the stored scores: a correction is usually one number
-             out of several, and retyping the rest invites a new mistake. -->
-        <ResultScoreInputs
-          v-if="scoreTypes && queued.game"
-          v-model="corrections[queued.id]"
-          :score-types="scoreTypes"
-          :attendees="queued.game.attendees"
-          seeded
-        />
+        <template v-if="mayChange">
+          <!-- Seeded from the stored scores: a correction is usually one number
+               out of several, and retyping the rest invites a new mistake. -->
+          <ResultScoreInputs
+            v-if="scoreTypes && queued.game"
+            v-model="corrections[queued.id]"
+            :score-types="scoreTypes"
+            :attendees="queued.game.attendees"
+            seeded
+          />
 
-        <AppButton
-          :data-testid="`correct-flag-${queued.id}`"
-          :disabled="working === queued.id || !corrections[queued.id]"
-          block
-          @click="correct(queued)"
-        >
-          {{ working === queued.id ? 'Saving…' : 'Correct and resolve' }}
-        </AppButton>
+          <AppButton
+            :data-testid="`correct-flag-${queued.id}`"
+            :disabled="working === queued.id || !corrections[queued.id]"
+            block
+            @click="correct(queued)"
+          >
+            {{ working === queued.id ? 'Saving…' : 'Correct and resolve' }}
+          </AppButton>
 
-        <!-- A flag can be right about there being a dispute and wrong about
-             the score, so clearing one is not the same as changing it. -->
-        <AppButton
-          :data-testid="`dismiss-flag-${queued.id}`"
-          variant="secondary"
-          :disabled="working === queued.id"
-          block
-          @click="dismiss(queued)"
-        >
-          The result was right
-        </AppButton>
+          <!-- A flag can be right about there being a dispute and wrong about
+               the score, so clearing one is not the same as changing it. -->
+          <AppButton
+            :data-testid="`dismiss-flag-${queued.id}`"
+            variant="secondary"
+            :disabled="working === queued.id"
+            block
+            @click="dismiss(queued)"
+          >
+            The result was right
+          </AppButton>
+        </template>
       </section>
 
       <AppAlert

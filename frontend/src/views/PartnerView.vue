@@ -16,7 +16,7 @@ import { useMyTeam } from '@/composables/useMyTeam';
 const props = defineProps<{ eventSlug: string }>();
 
 const client = useApiClient();
-const { attendee, attendeeId, partner, loading, refresh } = useMyTeam(() => props.eventSlug);
+const { attendee, attendeeId, partner, isReadOnly, loading, refresh } = useMyTeam(() => props.eventSlug);
 
 const { data: factions } = useQuery({
   queryKey: computed(() => keys.factions(props.eventSlug)),
@@ -169,7 +169,15 @@ async function resend(): Promise<void> {
 
       <!-- Answered their invitation: everything here is theirs to change now,
            so the screen reports rather than offers. -->
-      <template v-if="partner && !editable">
+      <p
+        v-if="isReadOnly && !partner"
+        data-testid="partner-state"
+        class="text-sm text-muted-foreground-1"
+      >
+        No partner was named.
+      </p>
+
+      <template v-else-if="partner && (!editable || isReadOnly)">
         <div
           data-testid="partner-details"
           class="flex flex-col gap-3 rounded-xl border border-card-line bg-card p-5 shadow-2xs"
@@ -188,7 +196,10 @@ async function resend(): Promise<void> {
           </p>
         </div>
 
-        <p class="text-sm text-muted-foreground">
+        <p
+          v-if="!isReadOnly"
+          class="text-sm text-muted-foreground"
+        >
           They have their own account now. They choose their own faction and send their own list.
         </p>
       </template>

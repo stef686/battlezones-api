@@ -13,7 +13,7 @@ import { useMyTeam } from '@/composables/useMyTeam';
 const props = defineProps<{ eventSlug: string }>();
 
 const client = useApiClient();
-const { attendee, me, loading, refresh } = useMyTeam(() => props.eventSlug);
+const { attendee, me, isReadOnly, loading, refresh } = useMyTeam(() => props.eventSlug);
 
 const armyList = ref('');
 
@@ -73,7 +73,16 @@ async function submit(): Promise<void> {
         My list
       </h1>
 
-      <template v-if="listLocked">
+      <!-- A Cancelled Event's list is read as it was left, submitted or not. -->
+      <p
+        v-if="isReadOnly"
+        data-testid="army-list-mine"
+        class="whitespace-pre-wrap text-sm text-foreground"
+      >
+        {{ listLocked ? me?.army_list : 'This list was never submitted.' }}
+      </p>
+
+      <template v-else-if="listLocked">
         <AppAlert
           data-testid="army-list-locked"
           tone="success"

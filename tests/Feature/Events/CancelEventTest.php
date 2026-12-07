@@ -244,7 +244,7 @@ test('nobody is invited into a cancelled event', function () {
     Notification::assertNothingSent();
 });
 
-test('cancelling closes every open poll, keeps the ballots cast, and leaves unopened polls unopened', function () {
+test('cancelling closes every poll not already closed, keeps the ballots cast, and opens nothing', function () {
     $this->freezeSecond();
     $event = Event::factory()->active()->create();
     $open = EventPoll::factory()->open()->for($event)->create();
@@ -263,10 +263,14 @@ test('cancelling closes every open poll, keeps the ballots cast, and leaves unop
         ->and($open->isOpen())->toBeFalse()
         ->and($ballot->fresh())->not->toBeNull()
         ->and($unopened->refresh()->opens_at)->toBeNull()
-        ->and($unopened->closes_at)->toBeNull()
-        ->and($scheduled->refresh()->closes_at)->toBeNull()
+        ->and($scheduled->refresh()->opens_at->isFuture())->toBeTrue()
         ->and($closed->refresh()->closes_at->equalTo($closedAt))->toBeTrue()
         ->and($elsewhere->refresh()->isOpen())->toBeTrue();
+
+    $this->travel(2)->hours();
+
+    expect($scheduled->refresh()->isOpen())->toBeFalse()
+        ->and($unopened->refresh()->isOpen())->toBeFalse();
 });
 
 test('a cancel that loses its race closes no polls', function () {

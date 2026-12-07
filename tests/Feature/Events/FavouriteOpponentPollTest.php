@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\CancelEvent;
 use App\Actions\Events\OpenFavouriteOpponentVoting;
 use App\Actions\Events\StoreGameScores;
 use App\Enums\EventStatus;
@@ -278,4 +279,15 @@ test('entering a bye\'s result does not tell a team twice that its voting has op
         ->count();
 
     expect($told)->toBe(1);
+});
+
+test('cancelling the event closes the vote to a team that had finished', function () {
+    [$event, $poll, $voter] = playedOutEvent();
+
+    expect($poll->isOpenFor($voter))->toBeTrue();
+
+    app(CancelEvent::class)->execute($event);
+    $this->travel(1)->second();
+
+    expect($poll->refresh()->isOpenFor($voter))->toBeFalse();
 });

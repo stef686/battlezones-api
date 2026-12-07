@@ -20,7 +20,7 @@ import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchEvent } from '@/api/events';
+import { fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
 import { acceptsFirstResult, fetchGame, type GameAttendee, type GameMember } from '@/api/results';
 import { roundTitle, tableLabel } from '@/api/rounds';
@@ -57,7 +57,7 @@ const { data: game, isPending, error } = useQuery({
  */
 const hasResult = computed(() => game.value?.result.submitted_at != null);
 
-const mayEnterResult = computed(() => event.value?.viewer?.permissions.organise === true
+const mayEnterResult = computed(() => organiserMayChange(event.value)
   && game.value !== undefined
   && (hasResult.value || acceptsFirstResult(game.value, event.value?.status)));
 

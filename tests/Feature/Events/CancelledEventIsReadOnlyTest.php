@@ -119,7 +119,7 @@ test('the feedback form for a cancelled event is refused, and takes no answers',
     expect(FeedbackResponse::query()->where('event_id', $event->id)->exists())->toBeFalse();
 });
 
-test('a cancelled event offers nobody anything to do', function (string $who) {
+test('a cancelled event offers nobody anything to change, but its organisers can still read their side of it', function (string $who, bool $organises) {
     $world = cancelledEventWithEverything();
 
     $permissions = $this->actingAs($world[$who])
@@ -127,6 +127,10 @@ test('a cancelled event offers nobody anything to do', function (string $who) {
         ->assertSuccessful()
         ->json('data.viewer.permissions');
 
-    expect($permissions)->not->toBeEmpty()
-        ->and(array_unique(array_values($permissions)))->toBe([false]);
-})->with(['a player' => 'player', 'a co-organiser' => 'coOrganiser', 'the lead' => 'lead']);
+    expect($permissions['organise'])->toBe($organises)
+        ->and(array_unique(array_values(array_diff_key($permissions, ['organise' => true]))))->toBe([false]);
+})->with([
+    'a player' => ['player', false],
+    'a co-organiser' => ['coOrganiser', true],
+    'the lead' => ['lead', true],
+]);

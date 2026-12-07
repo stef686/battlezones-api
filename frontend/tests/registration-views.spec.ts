@@ -408,7 +408,7 @@ describe('the my team hub', () => {
         expect(view.find('[data-testid="painting-row"]').exists()).toBe(false);
     });
 
-    it('still says where the entry stood in a cancelled event, but opens nothing to change it', async () => {
+    it('still says where the entry stood in a cancelled event, opening only what can be read', async () => {
         stubApi({
             [`/api/events/${EVENT_SLUG}/attendees/9`]: { status: 200, body: ATTENDEE },
             [`/api/events/${EVENT_SLUG}/polls`]: { status: 200, body: PAINTING_POLL },
@@ -418,8 +418,16 @@ describe('the my team hub', () => {
         const view = mountView(MyTeamView);
         await flushPromises();
 
-        for (const row of ['team-details-row', 'my-details-row', 'my-list-row', 'partner-row', 'painting-row']) {
+        // Team details and My details are nothing but forms; the row already
+        // says what they hold.
+        for (const row of ['team-details-row', 'my-details-row']) {
             expect(view.get(`[data-testid="${row}"]`).element.tagName).not.toBe('A');
+        }
+
+        // The list submitted, the partner named and the painting entry are
+        // still worth opening, to read.
+        for (const row of ['my-list-row', 'partner-row', 'painting-row']) {
+            expect(view.get(`[data-testid="${row}"]`).element.tagName).toBe('A');
         }
 
         expect(view.get('[data-testid="my-details-row"]').text()).toContain('Imperial Fists');
@@ -753,6 +761,52 @@ describe('the my team screens', () => {
         expect(view.find('[data-testid="submit-army-list"]').exists()).toBe(false);
     });
 
+    it('still shows the list a cancelled event was sent, and asks for nothing', async () => {
+        const cancelled = { data: { ...ENTERED.data, status: 'cancelled' } };
+
+        for (const [locked, list] of [[true, 'Legion Tactical Squad'], [false, null]] as const) {
+            stubApi({
+                [`/api/events/${EVENT_SLUG}/attendees/9`]: {
+                    status: 200,
+                    body: {
+                        data: {
+                            ...ATTENDEE.data,
+                            members: [
+                                { id: 12, name: 'Ada Lovelace', faction: { id: 3, name: 'Imperial Fists' }, army_list_locked: locked, army_list: list },
+                                { id: 13, name: 'Tarik Torgaddon', faction: null, army_list_locked: false, army_list: null },
+                            ],
+                        },
+                    },
+                },
+                [`/api/events/${EVENT_SLUG}`]: { status: 200, body: cancelled },
+            });
+
+            const view = mountView(MyArmyListView);
+            await flushPromises();
+
+            expect(view.get('[data-testid="army-list-mine"]').text()).toContain(locked ? 'Legion Tactical Squad' : 'never submitted');
+            expect(view.find('[data-testid="army-list-locked"]').exists()).toBe(false);
+            expect(view.find('[data-testid="army-list"]').exists()).toBe(false);
+            expect(view.find('[data-testid="submit-army-list"]').exists()).toBe(false);
+            view.unmount();
+        }
+    });
+
+    it('still names the partner of a cancelled event, and offers no form', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/attendees/9`]: { status: 200, body: MY_TEAM },
+            [`/api/events/${EVENT_SLUG}/factions`]: { status: 200, body: FACTIONS },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...ENTERED.data, status: 'cancelled' } } },
+        });
+
+        const view = mountView(PartnerView);
+        await flushPromises();
+
+        expect(view.get('[data-testid="partner-details"]').text()).toContain('Tarik Torgadon');
+        expect(view.find('form').exists()).toBe(false);
+        expect(view.find('[data-testid="resend-invite"]').exists()).toBe(false);
+    });
+
     it('corrects the details of a partner who has not answered', async () => {
         const fetch = stubApi({
             [`/api/events/${EVENT_SLUG}/attendees/9/members/42`]: { status: 200, body: MY_TEAM },
@@ -944,6 +998,26 @@ describe('the my team screens', () => {
         await flushPromises();
 
         expect(view.get('[data-testid="partner-email-error"]').text()).toContain('already entered');
+    });
+
+    it('says whether the army was entered in a cancelled event, and offers no way to change it', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/attendees/9`]: {
+                status: 200,
+                body: { data: { ...ATTENDEE.data, painting_entered: true, display_number: 4 } },
+            },
+            [`/api/events/${EVENT_SLUG}/polls`]: {
+                status: 200,
+                body: { data: [{ id: 1, name: 'Best Painted Army', type: 'painting', votes_per_player: 2, opens_at: null, closes_at: '2026-09-13T17:00:00Z', is_open: false, is_open_for_me: false, my_ballot: [] }] },
+            },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...ENTERED.data, status: 'cancelled' } } },
+        });
+
+        const view = mountView(PaintedArmyView);
+        await flushPromises();
+
+        expect(view.get('[data-testid="painting-entered"]').text()).toContain('number 4');
+        expect(view.find('[data-testid="enter-painting"]').exists()).toBe(false);
     });
 
     it('enters this team\'s army for the painting vote', async () => {

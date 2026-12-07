@@ -15,8 +15,13 @@ import { useSessionStore } from '@/stores/session';
  * The hub and its five sub-screens all read the same two resources, so they
  * read them from here rather than each rebuilding the same pair of queries and
  * the same "am I even entered" redirect.
+ *
+ * `editsOnly` marks a screen that is nothing but a form (Team details, My
+ * details): in a Cancelled Event it has nothing to show that the hub row does
+ * not already say, so it sends the Player back to the hub. The others stay
+ * readable and hide their controls on `isReadOnly`.
  */
-export function useMyTeam(eventSlug: MaybeRefOrGetter<string>) {
+export function useMyTeam(eventSlug: MaybeRefOrGetter<string>, options: { editsOnly?: boolean } = {}) {
     const client = useApiClient();
     const session = useSessionStore();
     const router = useRouter();
@@ -45,17 +50,12 @@ export function useMyTeam(eventSlug: MaybeRefOrGetter<string>) {
         retry: false,
     });
 
-    /**
-     * A Cancelled Event's entry stands as it was: the hub still says where
-     * each part of it got to, but leads nowhere, since every screen under it
-     * exists to change something the API would refuse.
-     */
+    /** A Cancelled Event's entry stands as it was: it is read, never changed. */
     const isReadOnly = computed(() => event.value !== undefined && !takesChanges(event.value));
 
     /**
      * Not entered yet: the thing to offer is the entry form, not an empty
-     * team. Entered in a Cancelled Event: the hub, the one screen that only
-     * reads.
+     * team. On a form-only screen of a Cancelled Event: the hub.
      */
     watch(event, (loaded) => {
         if (loaded === undefined) {
@@ -64,7 +64,7 @@ export function useMyTeam(eventSlug: MaybeRefOrGetter<string>) {
 
         if (loaded.viewer?.is_attendee !== true) {
             void router.replace({ name: 'register', params: { eventSlug: slug.value } });
-        } else if (isReadOnly.value && router.currentRoute.value.name !== 'my-team') {
+        } else if (isReadOnly.value && options.editsOnly === true) {
             void router.replace({ name: 'my-team', params: { eventSlug: slug.value } });
         }
     }, { immediate: true });

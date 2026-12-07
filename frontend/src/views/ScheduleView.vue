@@ -6,7 +6,7 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { addScheduleBlock, fetchEvent, fetchSchedule, type ScheduleBlock } from '@/api/events';
+import { addScheduleBlock, fetchEvent, fetchSchedule, organiserMayChange, type ScheduleBlock } from '@/api/events';
 import { keys } from '@/api/keys';
 import { fetchRounds, roundTitle } from '@/api/rounds';
 import AppAlert from '@/components/AppAlert.vue';
@@ -29,6 +29,9 @@ const { data: event } = useQuery({
 });
 
 const mayOrganise = computed(() => event.value?.viewer?.permissions.organise === true);
+
+/** Adding a block writes; a Cancelled Event's schedule, Draft Rounds included, is still read. */
+const mayChange = computed(() => organiserMayChange(event.value));
 
 /** Only an Organiser adds a block, and only a round block needs the Rounds. */
 const { data: rounds } = useQuery({
@@ -246,7 +249,7 @@ async function add(): Promise<void> {
       </p>
 
       <AppButton
-        v-if="mayOrganise && !adding"
+        v-if="mayChange && !adding"
         data-testid="add-block"
         variant="secondary"
         class="self-start"
@@ -332,7 +335,7 @@ async function add(): Promise<void> {
              Organiser adds to the end of a schedule far more often than into
              the middle of one, and the API takes the times either way. -->
         <button
-          v-if="mayOrganise && !adding"
+          v-if="mayChange && !adding"
           type="button"
           data-testid="add-block"
           class="flex w-full items-center gap-4 px-5 py-3.5 text-start text-sm font-medium text-primary hover:bg-muted-hover focus:bg-muted-hover focus:outline-hidden"

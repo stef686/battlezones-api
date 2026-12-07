@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchEvent } from '@/api/events';
+import { fetchEvent, organiserMayChange } from '@/api/events';
 import { fetchFlags } from '@/api/flags';
 import { keys } from '@/api/keys';
 import { fetchRound, fetchRounds, type Pairing } from '@/api/rounds';
@@ -197,7 +197,10 @@ async function scoreBye(pairing: Pairing): Promise<void> {
 }
 
 /** Byes in the Round being played, which are what an Organiser has to score. */
-const byes = computed(() => (liveDetail.value?.games ?? []).filter((game) => game.is_bye));
+/** Settings, the format and Bye scores all write, so a Cancelled Event offers none of them. */
+const mayChange = computed(() => organiserMayChange(event.value));
+
+const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : []).filter((game) => game.is_bye));
 </script>
 
 <template>
@@ -236,6 +239,7 @@ const byes = computed(() => (liveDetail.value?.games ?? []).filter((game) => gam
         :class="{ '-mt-5': event.status !== 'draft' }"
       >
         <AppLinkRow
+          v-if="mayChange"
           :to="{ name: 'event-settings', params: { eventSlug: props.eventSlug } }"
           label="Event settings"
           value="Name, dates, venue"
@@ -245,6 +249,7 @@ const byes = computed(() => (liveDetail.value?.games ?? []).filter((game) => gam
         <!-- What the Event *is*, as against what it is called: the shape a
              Player enters at, and the columns they are scored on. -->
         <AppLinkRow
+          v-if="mayChange"
           :to="{ name: 'event-format', params: { eventSlug: props.eventSlug } }"
           label="Event format"
           :value="formatState"
