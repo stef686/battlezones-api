@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Events;
 
+use App\Actions\Events\CancelEvent;
 use App\Actions\Events\UnpublishEvent;
 use App\Enums\EventOrganiserRole;
 use App\Models\Event;
@@ -52,6 +53,9 @@ class EventViewer
                 // asked first, so nobody else pays for the entry lookups.
                 'unpublish' => Gate::forUser($user)->allows('unpublish', $event)
                     && app(UnpublishEvent::class)->allows($event),
+                // The same fold: true only where the endpoint would accept it.
+                'cancel' => Gate::forUser($user)->allows('cancel', $event)
+                    && CancelEvent::allows($event),
             ],
         ];
     }

@@ -14,12 +14,12 @@ use Knuckles\Scribe\Attributes\ResponseFromApiResource;
 #[Group('Events', 'APIs for Events')]
 class ListEventsController extends Controller
 {
-    #[Endpoint('List Events', 'List publicly visible events with optional filters and search.')]
+    #[Endpoint('List Events', 'List the Events anybody may browse — Published, Active and Completed — with optional filters and search. Drafts and Cancelled Events are never listed; a Cancelled Event is still read by its slug.')]
     #[ResponseFromApiResource(EventResource::class, model: Event::class, paginate: 15)]
     public function __invoke(ListEventsRequest $request): AnonymousResourceCollection
     {
         $events = Event::query()
-            ->publiclyVisible()
+            ->listed()
             ->with('gameSystem')
             // One subquery for the whole page: `is_full` on every row would
             // otherwise be a count per Event.

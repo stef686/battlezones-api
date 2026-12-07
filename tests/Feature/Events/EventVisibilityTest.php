@@ -22,7 +22,7 @@ function eventViewers(): array
 }
 
 dataset('event visibility', function (): Generator {
-    $public = [EventStatus::Published, EventStatus::Active, EventStatus::Completed];
+    $public = [EventStatus::Published, EventStatus::Active, EventStatus::Completed, EventStatus::Cancelled];
     $organises = ['a co-Organiser', 'its Lead Organiser'];
 
     foreach (EventStatus::cases() as $status) {
@@ -52,7 +52,7 @@ test('a public Event is visible without asking who organises it', function () {
 });
 
 dataset('round visibility', function (): Generator {
-    $underWay = [EventStatus::Active, EventStatus::Completed];
+    $underWay = [EventStatus::Active, EventStatus::Completed, EventStatus::Cancelled];
     $organises = ['a co-Organiser', 'its Lead Organiser'];
 
     foreach (EventStatus::cases() as $status) {
@@ -64,7 +64,7 @@ dataset('round visibility', function (): Generator {
     }
 });
 
-test('an Event\'s Rounds are visible once it is under way, and to its Organisers always', function (EventStatus $status, string $viewer, bool $visible) {
+test('an Event\'s Rounds are visible once it is under way or cancelled, and to its Organisers always', function (EventStatus $status, string $viewer, bool $visible) {
     $event = Event::factory()->create(['status' => $status]);
     $user = eventViewers()[$viewer]($event);
 

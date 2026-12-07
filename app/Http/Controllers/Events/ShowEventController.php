@@ -14,7 +14,7 @@ use Knuckles\Scribe\Attributes\ResponseField;
 #[Group('Events', 'APIs for Events')]
 class ShowEventController extends Controller
 {
-    #[Endpoint('Show Event', 'Get an event by slug. A Draft or Cancelled event is found only by its Organisers; anyone else gets a 404.')]
+    #[Endpoint('Show Event', 'Get an event by slug. A Draft event is found only by its Organisers; anyone else gets a 404. A Cancelled event is read by anyone holding its slug, with when and why it was cancelled.')]
     #[Response(['data' => [
         'id' => 1,
         'name' => 'London Grand Tournament',

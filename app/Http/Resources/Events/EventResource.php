@@ -38,6 +38,10 @@ class EventResource extends JsonResource
             'slug' => $this->slug,
             'description' => $this->description,
             'status' => $this->status->value,
+            // Sent to everyone: anybody holding a Cancelled Event's link reads
+            // when it was called off and why. Null for any other Event.
+            'cancelled_at' => $this->cancelled_at?->toIso8601ZuluString(),
+            'cancellation_reason' => $this->cancellation_reason,
             'pairing_format' => $this->pairing_format->value,
             // The wall clock the Event is run on. Every schedule time is read
             // and written in it, so a form building a timestamp has to know it

@@ -40,12 +40,12 @@ test('it can be filtered by status', function () {
         ->assertJsonPath('data.0.status', 'active');
 });
 
-test('it rejects a status filter for a non-publicly-visible status', function () {
-    Event::factory()->draft()->create();
+test('it rejects a status filter for a status that is never listed', function (string $status) {
+    Event::factory()->create(['status' => $status]);
 
-    $this->getJson(route('events.index', ['status' => 'draft']))
+    $this->getJson(route('events.index', ['status' => $status]))
         ->assertUnprocessable();
-});
+})->with(['draft', 'cancelled']);
 
 test('it can be filtered by game_system slug', function () {
     $wh40k = GameSystem::factory()->create(['slug' => 'warhammer-40k']);

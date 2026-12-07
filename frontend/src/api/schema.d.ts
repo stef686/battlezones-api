@@ -479,7 +479,7 @@ export interface paths {
         };
         /**
          * List Events
-         * @description List publicly visible events with optional filters and search.
+         * @description List the Events anybody may browse — Published, Active and Completed — with optional filters and search. Drafts and Cancelled Events are never listed; a Cancelled Event is still read by its slug.
          */
         get: operations["listEvents"];
         put?: never;
@@ -506,7 +506,7 @@ export interface paths {
         };
         /**
          * Show Event
-         * @description Get an event by slug. A Draft or Cancelled event is found only by its Organisers; anyone else gets a 404.
+         * @description Get an event by slug. A Draft event is found only by its Organisers; anyone else gets a 404. A Cancelled event is read by anyone holding its slug, with when and why it was cancelled.
          */
         get: operations["showEvent"];
         put?: never;
@@ -533,7 +533,7 @@ export interface paths {
         };
         /**
          * List Event Updates
-         * @description List updates for an event, pinned first then most recent. A Draft or Cancelled Event answers 404 to everyone but its Organisers.
+         * @description List updates for an event, pinned first then most recent. A Draft Event answers 404 to everyone but its Organisers.
          */
         get: operations["listEventUpdates"];
         put?: never;
@@ -556,7 +556,7 @@ export interface paths {
         };
         /**
          * List Event Attendees
-         * @description Paginated list of attendees for an event. A Draft or Cancelled Event answers 404 to everyone but its Organisers.
+         * @description Paginated list of attendees for an event. A Draft Event answers 404 to everyone but its Organisers.
          */
         get: operations["listEventAttendees"];
         put?: never;
@@ -608,7 +608,7 @@ export interface paths {
         };
         /**
          * Show Event Attendee
-         * @description Attendee detail. A Draft or Cancelled Event answers 404 to everyone but its Organisers.
+         * @description Attendee detail. A Draft Event answers 404 to everyone but its Organisers.
          */
         get: operations["showEventAttendee"];
         put?: never;
@@ -716,7 +716,7 @@ export interface paths {
         };
         /**
          * List Event Standings
-         * @description Paginated standings for an event, computed from Games. A Draft or Cancelled Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored.
+         * @description Paginated standings for an event, computed from Games. A Draft Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored.
          */
         get: operations["listEventStandings"];
         put?: never;
@@ -762,7 +762,7 @@ export interface paths {
         };
         /**
          * List Event Gallery
-         * @description Paginated photos for an event. A Draft or Cancelled Event answers 404 to everyone but its Organisers.
+         * @description Paginated photos for an event. A Draft Event answers 404 to everyone but its Organisers.
          */
         get: operations["listEventGallery"];
         put?: never;
@@ -1279,6 +1279,29 @@ export interface paths {
          * @description Lead Organiser only. Takes a Published Event back to Draft, undoing a publish made too early. Refused with 422 for anything but a Published Event, and once anybody has entered or an Invite is outstanding: cancel the Event instead.
          */
         delete: operations["unpublishAnEvent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_slug}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The slug of the event. */
+                event_slug: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an Event
+         * @description Lead Organiser only. Calls a Published or Active Event off, with an optional reason. Final: there is no un-cancel. The Event leaves the public listing but stays readable by link, with its Live Rounds and Standings. Refused with 422 for a Draft, a Completed or an already Cancelled Event.
+         */
+        post: operations["cancelAnEvent"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3224,6 +3247,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;
@@ -3333,6 +3358,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;
@@ -3525,6 +3552,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;
@@ -5544,6 +5573,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;
@@ -5644,6 +5675,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;
@@ -5704,6 +5737,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;
@@ -5735,6 +5770,89 @@ export interface operations {
                 content: {
                     "application/json": {
                         message?: string;
+                    };
+                };
+            };
+        };
+    };
+    cancelAnEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The slug of the event. */
+                event_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Why the Event was called off, shown to everyone who opens it. Up to 500 characters. */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: number;
+                            name?: string;
+                            slug?: string;
+                            description?: string;
+                            status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
+                            pairing_format?: string;
+                            timezone?: string;
+                            starts_at?: string;
+                            ends_at?: string;
+                            max_attendees?: number;
+                            attendee_size?: number;
+                            requires_allegiance?: boolean;
+                            registration_closes_at?: string | null;
+                            is_full?: boolean;
+                            venue?: {
+                                name?: string;
+                                address?: string;
+                                city?: string;
+                                country?: string;
+                            };
+                            banner?: string | null;
+                            colour?: string | null;
+                            created_at?: string;
+                            updated_at?: string;
+                        };
+                    };
+                };
+            };
+            /** @description The request carries no valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
+            /** @description The submitted data failed validation. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                        errors?: {
+                            field_name?: string[];
+                        };
                     };
                 };
             };
@@ -5774,6 +5892,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;
@@ -5848,6 +5968,8 @@ export interface operations {
                             slug?: string;
                             description?: string;
                             status?: string;
+                            cancelled_at?: string | null;
+                            cancellation_reason?: string | null;
                             pairing_format?: string;
                             timezone?: string;
                             starts_at?: string;

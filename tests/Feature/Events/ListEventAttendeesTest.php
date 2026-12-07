@@ -33,7 +33,7 @@ test('it returns 404 for non-publicly-visible events', function (string $state) 
 
     $this->getJson(route('events.attendees.index', ['event' => $event->slug]))
         ->assertNotFound();
-})->with(['draft', 'cancelled']);
+})->with(['draft']);
 
 test('it returns 404 for a nonexistent event slug', function () {
     $this->getJson(route('events.attendees.index', ['event' => 'does-not-exist']))

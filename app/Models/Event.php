@@ -36,6 +36,8 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $banner_small_path
  * @property string|null $colour
  * @property EventStatus $status
+ * @property Carbon|null $cancelled_at
+ * @property string|null $cancellation_reason
  * @property PairingFormat $pairing_format
  * @property Carbon $starts_at
  * @property Carbon $ends_at
@@ -59,6 +61,8 @@ use Illuminate\Support\Facades\DB;
  * @property-read Collection<int, EventDocument> $documents
  * @property-read int|null $documents_count
  * @property-read GameSystem $gameSystem
+ * @property-read Collection<int, EventInvite> $invites
+ * @property-read int|null $invites_count
  * @property-read Collection<int, User> $organisers
  * @property-read int|null $organisers_count
  * @property-read Collection<int, Photo> $photos
@@ -78,13 +82,15 @@ use Illuminate\Support\Facades\DB;
  * @method static \Database\Factories\EventFactory factory($count = null, $state = [])
  * @method static Builder<static>|Event newModelQuery()
  * @method static Builder<static>|Event newQuery()
- * @method static Builder<static>|Event publiclyVisible()
+ * @method static Builder<static>|Event listed()
  * @method static Builder<static>|Event query()
  * @method static Builder<static>|Event whereAttendeeSize($value)
  * @method static Builder<static>|Event whereBannerPath($value)
  * @method static Builder<static>|Event whereBannerSmallPath($value)
- * @method static Builder<static>|Event whereColour($value)
+ * @method static Builder<static>|Event whereCancellationReason($value)
+ * @method static Builder<static>|Event whereCancelledAt($value)
  * @method static Builder<static>|Event whereClubId($value)
+ * @method static Builder<static>|Event whereColour($value)
  * @method static Builder<static>|Event whereCreatedAt($value)
  * @method static Builder<static>|Event whereDescription($value)
  * @method static Builder<static>|Event whereEndsAt($value)
@@ -163,6 +169,8 @@ class Event extends Model
         'banner_small_path',
         'colour',
         'status',
+        'cancelled_at',
+        'cancellation_reason',
         'pairing_format',
         'starts_at',
         'ends_at',
@@ -211,6 +219,7 @@ class Event extends Model
     {
         return [
             'status' => EventStatus::class,
+            'cancelled_at' => 'datetime',
             'pairing_format' => PairingFormat::class,
             'venue_country' => Country::class,
             'starts_at' => 'datetime',
@@ -279,11 +288,11 @@ class Event extends Model
     /**
      * @param  Builder<self>  $query
      */
-    public function scopePubliclyVisible(Builder $query): void
+    public function scopeListed(Builder $query): void
     {
         $query->whereIn('status', array_map(
             fn (EventStatus $status): string => $status->value,
-            array_filter(EventStatus::cases(), fn (EventStatus $status): bool => $status->isPubliclyVisible()),
+            array_filter(EventStatus::cases(), fn (EventStatus $status): bool => $status->isListed()),
         ));
     }
 
@@ -372,8 +381,9 @@ class Event extends Model
     }
 
     /**
-     * A Draft or Cancelled Event exists only for its Organisers; to anyone
-     * else it should answer 404, never 403, which would confirm it exists.
+     * A Draft exists only for its Organisers; to anyone else it should answer
+     * 404, never 403, which would confirm it exists. A Cancelled Event is
+     * readable by link, though no longer listed.
      * Deliberately not a policy ability: a public Event costs no query, a
      * guest is accepted, and Admins get no bypass.
      */
@@ -383,8 +393,8 @@ class Event extends Model
     }
 
     /**
-     * Rounds are everyone's once the Event is under way, and its Organisers'
-     * always: nothing moves an Event to Active by itself, and an Organiser who
+     * Rounds are everyone's once the Event is under way or was cancelled, and
+     * its Organisers' always: nothing moves an Event to Active by itself, and an Organiser who
      * has generated pairings on a Published Event has to be able to read them.
      * Like isVisibleTo(), a guest is accepted, an Event under way costs no
      * query, and Admins get no bypass. Whether a Draft Round is shown is a
@@ -398,7 +408,7 @@ class Event extends Model
     /**
      * A Draft is being set up, so nobody may enter it, be added to it, or be
      * invited into it until it is published. Every way in calls this first.
-     * Only Draft: whether a Cancelled Event takes anybody in is for #192.
+     * Only Draft: a Cancelled Event refuses entry through the freeze (#267).
      *
      * @throws EventIsDraft
      */

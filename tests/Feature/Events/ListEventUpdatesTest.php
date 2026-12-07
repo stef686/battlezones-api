@@ -124,10 +124,10 @@ test('it returns 404 for a draft event', function () {
     $this->getJson(route('events.updates.index', $event))->assertNotFound();
 });
 
-test('it returns 404 for a cancelled event', function () {
+test('anyone reads the updates of a cancelled event', function () {
     $event = Event::factory()->cancelled()->create();
 
-    $this->getJson(route('events.updates.index', $event))->assertNotFound();
+    $this->getJson(route('events.updates.index', $event))->assertSuccessful();
 });
 
 test('it returns 404 for a non-existent slug', function () {

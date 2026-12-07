@@ -15,7 +15,7 @@ use Knuckles\Scribe\Attributes\ResponseFromApiResource;
 #[Group('Events', 'APIs for Events')]
 class ListEventUpdatesController extends Controller
 {
-    #[Endpoint('List Event Updates', 'List updates for an event, pinned first then most recent. A Draft or Cancelled Event answers 404 to everyone but its Organisers.')]
+    #[Endpoint('List Event Updates', 'List updates for an event, pinned first then most recent. A Draft Event answers 404 to everyone but its Organisers.')]
     #[ResponseFromApiResource(EventUpdateResource::class, model: EventUpdate::class, paginate: 15)]
     public function __invoke(Request $request, Event $event): AnonymousResourceCollection
     {

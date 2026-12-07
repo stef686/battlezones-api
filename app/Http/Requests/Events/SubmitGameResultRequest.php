@@ -18,7 +18,7 @@ class SubmitGameResultRequest extends GameResultRequest
         $event = $this->event();
         $game = $this->game();
 
-        abort_unless($event->status->hasRoundsVisible(), 404);
+        abort_unless($event->status->takesResults(), 404);
         abort_unless($game->round->event_id === $event->getKey(), 404);
         abort_unless($game->round->isLive(), 404);
 

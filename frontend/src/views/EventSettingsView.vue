@@ -17,6 +17,7 @@ import { computed, ref, watch } from 'vue';
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import {
+  cancelEvent,
   fetchEvent,
   removeBanner,
   unpublishEvent,
@@ -283,6 +284,44 @@ async function unpublish(): Promise<void> {
 }
 
 /**
+ * Calling the Event off: final, the Lead's alone, and offered only while the
+ * API says it would take it — Published or Active. While Unpublish is still
+ * possible it is the gentler way out, so the section says so before the
+ * irreversible button.
+ */
+const mayCancel = computed(() => event.value?.viewer?.permissions.cancel === true);
+
+const confirmingCancel = ref(false);
+const cancelling = ref(false);
+const cancelReason = ref('');
+const cancelFailure = ref<string | null>(null);
+
+async function cancel(): Promise<void> {
+  cancelling.value = true;
+  cancelFailure.value = null;
+
+  try {
+    // The Event as it now reads: the header's Cancelled notice and the
+    // withdrawn permissions come back from this alone.
+    queryClient.setQueryData(keys.event(props.eventSlug), await cancelEvent(client, props.eventSlug, cancelReason.value));
+  } catch (caught) {
+    cancelFailure.value = caught instanceof ApiError
+      ? (caught.fields['reason']?.[0] ?? caught.fields['status']?.[0] ?? caught.message)
+      : 'The event could not be cancelled.';
+
+    // A refusal on status means the Event changed since it was read, so the
+    // permission that offered the button is stale.
+    void queryClient.invalidateQueries({ queryKey: keys.event(props.eventSlug), exact: true });
+
+    return;
+  } finally {
+    cancelling.value = false;
+  }
+
+  void queryClient.invalidateQueries({ queryKey: keys.organisedEvents() });
+}
+
+/**
  * The API keeps these in UTC and a datetime-local input has no zone of its
  * own, so the stored moment is shown exactly as stored and handed back the
  * same way. Anything cleverer would move an Event by an hour on the day the
@@ -430,6 +469,59 @@ function localMoment(iso: string | null): string {
         tone="error"
       >
         {{ unpublishFailure }}
+      </AppAlert>
+
+      <section
+        v-if="mayCancel"
+        data-testid="cancel-event-section"
+        class="flex flex-col gap-3 border-t border-card-divider pt-5"
+      >
+        <p class="text-sm text-muted-foreground-1">
+          <template v-if="mayUnpublish">
+            Nobody is in yet, so Unpublish instead: it can be undone. Cancelling is final.
+          </template>
+          <template v-else>
+            Calling the event off? It leaves the events list, but anyone with the link still sees it, marked as cancelled.
+          </template>
+        </p>
+
+        <AppButton
+          data-testid="cancel-event"
+          variant="danger"
+          block
+          :disabled="cancelling"
+          @click="confirmingCancel = true"
+        >
+          Cancel event
+        </AppButton>
+
+        <ConfirmDialog
+          v-model:open="confirmingCancel"
+          :title="`Cancel ${event?.name}?`"
+          confirm-label="Cancel event"
+          cancel-label="Keep event"
+          testid="cancel-event-confirm"
+          @confirm="cancel"
+        >
+          <div class="flex flex-col gap-3">
+            <p>Everyone entered and invited will be told. This can't be undone.</p>
+            <TextField
+              v-model="cancelReason"
+              label="Reason (optional)"
+              hint="Shown to everyone who opens the event. Up to 500 characters."
+              :rows="3"
+              testid="cancel-event-reason"
+            />
+          </div>
+        </ConfirmDialog>
+      </section>
+
+      <AppAlert
+        v-if="cancelFailure"
+        data-testid="cancel-event-error"
+        tone="error"
+      >
+        {{ cancelFailure }}
       </AppAlert>
     </template>
   </main>

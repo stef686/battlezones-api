@@ -72,8 +72,8 @@ test('a reader who does not run the event cannot unpublish it', function () {
     expect($event->refresh()->status)->toBe(EventStatus::Published);
 });
 
-test('anyone a cancelled event is hidden from finds nothing to unpublish', function () {
-    $event = Event::factory()->cancelled()->create();
+test('anyone a draft event is hidden from finds nothing to unpublish', function () {
+    $event = Event::factory()->draft()->create();
 
     $this->actingAs(User::factory()->create())
         ->deleteJson(route('events.unpublish', $event))

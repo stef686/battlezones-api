@@ -17,7 +17,7 @@ Preline's class strings are a dozen utilities long, which is how a codebase grow
 
 - `ResultScoreInputs` — every form a Result is entered in (My game, the Flags screen's correction, the Organise screen's Bye entry): one required input per **submitted** Score Type, in the Event's order, for every Attendee, and none for a derived one. `v-model` is the `Scores` payload, or `null` until every input holds a number, so a form disables its submit on `null`. `seeded` starts from the stored scores (corrections); otherwise blank. Do not hand-roll a score input on a fourth screen.
 
-- `StatusBadge` — the warning-toned pill naming a status an Organiser must be told about (Draft, Cancelled): the Event header's notice and the organised-events rows. Placement classes pass through (`class="mb-2 self-start"`); `as="p"` where it stands as its own line. Do not retype the pill's classes on a third screen.
+- `StatusBadge` — the warning-toned pill naming a status a reader must be told about (Draft, for its Organisers; Cancelled, for everyone, with the date and any reason beneath): the Event header's notice and the organised-events rows. Placement classes pass through (`class="mb-2 self-start"`); `as="p"` where it stands as its own line. Do not retype the pill's classes on a third screen.
 
 - `EventThumbnail` — the small square standing for an Event in a list (the Organiser's events rows): the Banner's small size, else `bg-primary` inside `eventColourStyle(colour)`, so it wears the colour the Event's screens wear and falls back to the platform colour. `aria-hidden`, because the Event's name is beside it. Do not paint a raw `style="background: #hex"` square instead.
 

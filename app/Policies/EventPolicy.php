@@ -100,4 +100,17 @@ class EventPolicy
     {
         return $user->is_admin || $event->isLedBy($user);
     }
+
+    /**
+     * Whether this User may call the Event off.
+     *
+     * The Lead's alone, as publishing is, and final: there is no un-cancel for
+     * Organisers. Whether the Event can still be cancelled is the action's
+     * rule and a 422. Admins are let through for Filament, which is also
+     * where a mistaken cancel is put right.
+     */
+    public function cancel(User $user, Event $event): bool
+    {
+        return $user->is_admin || $event->isLedBy($user);
+    }
 }

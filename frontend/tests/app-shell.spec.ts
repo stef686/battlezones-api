@@ -8,6 +8,7 @@ import { createApiClient } from '@/api';
 import { InMemoryTokenStorage } from '@/api/token-storage';
 import App from '@/App.vue';
 import AppShell from '@/components/AppShell.vue';
+import { formatDateRange } from '@/lib/dates';
 import { createAppRouter } from '@/router';
 import { useSessionStore } from '@/stores/session';
 
@@ -21,6 +22,7 @@ function eventBody(overrides: Record<string, unknown> = {}) {
             slug: EVENT_SLUG,
             description: 'A two-day Horus Heresy doubles event.',
             status: 'published',
+            timezone: 'Europe/London',
             starts_at: '2026-09-12T09:00:00Z',
             ends_at: '2026-09-13T18:00:00Z',
             max_attendees: 32,
@@ -278,11 +280,8 @@ describe('the event nav', () => {
 });
 
 describe('the event header', () => {
-    it.each([
-        ['draft', 'Draft — only Organisers can see this event'],
-        ['cancelled', 'Cancelled — only Organisers can see this event'],
-    ])('says a %s event is hidden from everyone but its Organisers', async (status, notice) => {
-        stubEvent(eventBody({ status }));
+    it('says a draft event is hidden from everyone but its Organisers', async () => {
+        stubEvent(eventBody({ status: 'draft' }));
         await router.push(`/events/${EVENT_SLUG}/standings`);
         await router.isReady();
 
@@ -290,8 +289,35 @@ describe('the event header', () => {
         await flushPromises();
 
         const banner = view.get('[data-testid="event-header-visibility"]');
-        expect(banner.text()).toBe(notice);
+        expect(banner.text()).toBe('Draft — only Organisers can see this event');
         expect(banner.classes()).toContain('text-warning');
+    });
+
+    it('tells everyone a cancelled event was called off, when, and why', async () => {
+        const cancelledAt = '2026-09-01T10:00:00Z';
+        stubEvent(eventBody({ status: 'cancelled', cancelled_at: cancelledAt, cancellation_reason: 'The venue flooded.' }));
+        await router.push(`/events/${EVENT_SLUG}/standings`);
+        await router.isReady();
+
+        const view = mountShell();
+        await flushPromises();
+
+        const banner = view.get('[data-testid="event-header-visibility"]');
+        expect(banner.text()).toBe(`Cancelled on ${formatDateRange(cancelledAt, null, 'Europe/London')}`);
+        expect(banner.classes()).toContain('text-warning');
+        expect(view.get('[data-testid="event-header-cancellation-reason"]').text()).toBe('The venue flooded.');
+    });
+
+    it('says only when a cancelled event was called off where no reason was given', async () => {
+        stubEvent(eventBody({ status: 'cancelled', cancelled_at: '2026-09-01T10:00:00Z', cancellation_reason: null }));
+        await router.push(`/events/${EVENT_SLUG}/standings`);
+        await router.isReady();
+
+        const view = mountShell();
+        await flushPromises();
+
+        expect(view.get('[data-testid="event-header-visibility"]').text()).toContain('Cancelled on');
+        expect(view.find('[data-testid="event-header-cancellation-reason"]').exists()).toBe(false);
     });
 
     it('says nothing about who can see an event everyone can', async () => {

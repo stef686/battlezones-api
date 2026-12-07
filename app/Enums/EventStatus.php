@@ -21,7 +21,11 @@ enum EventStatus: string
         return in_array($this, [self::Published, self::Active], true);
     }
 
-    public function isPubliclyVisible(): bool
+    /**
+     * Whether the public Events listing carries it. A Cancelled Event drops
+     * out: nobody is looking for something to enter that was called off.
+     */
+    public function isListed(): bool
     {
         return match ($this) {
             self::Published, self::Active, self::Completed => true,
@@ -29,7 +33,33 @@ enum EventStatus: string
         };
     }
 
+    /**
+     * Whether anybody holding the link may open it. Only a Draft is its
+     * Organisers' alone; a Cancelled Event stands as the record of what was
+     * there, its notice saying it was called off.
+     */
+    public function isPubliclyVisible(): bool
+    {
+        return $this !== self::Draft;
+    }
+
+    /**
+     * Whether its Rounds are everyone's: once it is under way, and after it
+     * was cancelled, as the record of what was played.
+     */
     public function hasRoundsVisible(): bool
+    {
+        return match ($this) {
+            self::Active, self::Completed, self::Cancelled => true,
+            self::Draft, self::Published => false,
+        };
+    }
+
+    /**
+     * Whether its Games take results and flags. Not Cancelled: that its Rounds
+     * can be read does not mean they are still being played.
+     */
+    public function takesResults(): bool
     {
         return match ($this) {
             self::Active, self::Completed => true,

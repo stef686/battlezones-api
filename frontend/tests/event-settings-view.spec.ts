@@ -477,3 +477,96 @@ describe('taking the event back to draft', () => {
         expect(view.find('[data-testid="unpublish-event"]').exists()).toBe(false);
     });
 });
+
+/** An Event its Lead may call off, and also take back to Draft when `unpublish` says so. */
+function cancellable(unpublish = false) {
+    const body = eventBody(true);
+    body.data.viewer.permissions = { ...body.data.viewer.permissions, cancel: true, unpublish } as typeof body.data.viewer.permissions;
+
+    return body;
+}
+
+describe('cancelling the event', () => {
+    it('is offered only where the api says the event can be cancelled', async () => {
+        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() } });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="cancel-event"]').exists()).toBe(false);
+    });
+
+    it('asks before anything happens, then cancels with the reason given and reads as cancelled', async () => {
+        const fetch = stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: cancellable() },
+            [`POST /api/events/${EVENT_SLUG}/cancel`]: {
+                status: 200,
+                body: eventBody(true, { status: 'cancelled', cancelled_at: '2026-09-01T10:00:00Z', cancellation_reason: 'The venue flooded.' }),
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="cancel-event"]').trigger('click');
+
+        const dialog = view.get('[data-testid="cancel-event-confirm"]');
+        expect(dialog.get('h2').text()).toBe('Cancel London Grand Tournament?');
+        expect(dialog.text()).toContain('Everyone entered and invited will be told. This can\'t be undone.');
+        expect(view.get('[data-testid="cancel-event-confirm-cancel"]').text()).toBe('Keep event');
+        expect(view.get('[data-testid="cancel-event-confirm-confirm"]').text()).toBe('Cancel event');
+
+        await view.get('[data-testid="cancel-event-reason"]').setValue('  The venue flooded.  ');
+        expect(fetch.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false);
+
+        await view.get('[data-testid="cancel-event-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        const call = fetch.mock.calls.find(([url, init]) => String(url).endsWith(`/api/events/${EVENT_SLUG}/cancel`)
+            && (init as RequestInit | undefined)?.method === 'POST');
+        expect(JSON.parse(String((call?.[1] as RequestInit).body))).toEqual({ reason: 'The venue flooded.' });
+        expect(queryClient.getQueryData<{ status: string }>(['events', EVENT_SLUG])?.status).toBe('cancelled');
+        expect(view.find('[data-testid="cancel-event"]').exists()).toBe(false);
+    });
+
+    it('suggests unpublishing first while nobody is in, since cancelling cannot be undone', async () => {
+        stubApi({ [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: cancellable(true) } });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="cancel-event-section"]').text()).toContain('Unpublish instead');
+        expect(view.find('[data-testid="unpublish-event"]').exists()).toBe(true);
+    });
+
+    it('does not suggest unpublishing once that is no longer possible', async () => {
+        stubApi({ [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: cancellable(false) } });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="cancel-event-section"]').text()).not.toContain('Unpublish instead');
+    });
+
+    it('says why the api refused', async () => {
+        stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: cancellable() },
+            [`POST /api/events/${EVENT_SLUG}/cancel`]: {
+                status: 422,
+                body: {
+                    message: 'This event has already been cancelled.',
+                    errors: { status: ['This event has already been cancelled.'] },
+                },
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="cancel-event"]').trigger('click');
+        await view.get('[data-testid="cancel-event-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        expect(view.get('[data-testid="cancel-event-error"]').text()).toContain('already been cancelled');
+    });
+});

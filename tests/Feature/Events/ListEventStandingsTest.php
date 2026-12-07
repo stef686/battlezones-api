@@ -200,7 +200,7 @@ test('it returns 404 for non-publicly-visible events', function (string $state) 
 
     $this->getJson(route('events.standings.index', ['event' => $event->slug]))
         ->assertNotFound();
-})->with(['draft', 'cancelled']);
+})->with(['draft']);
 
 test('it searches by attendee user name', function () {
     $event = Event::factory()->published()->standingsVisible()->create();
