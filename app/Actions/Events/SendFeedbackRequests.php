@@ -42,11 +42,12 @@ class SendFeedbackRequests
             }
 
             $plainToken = Str::random(64);
+            $sentAt = now();
 
             $invitation->fill([
                 'token' => FeedbackInvitation::hashToken($plainToken),
-                'sent_at' => now(),
-                'expires_at' => now()->addDays(FeedbackInvitation::LIFETIME_DAYS),
+                'sent_at' => $sentAt,
+                'expires_at' => $sentAt->copy()->addDays(FeedbackInvitation::LIFETIME_DAYS),
             ])->save();
 
             $player->notify(new FeedbackRequestNotification($event, $plainToken));
