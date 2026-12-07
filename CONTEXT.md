@@ -72,8 +72,12 @@ An Attendee's ranked position in an Event, with its accumulated total per Score 
 _Avoid_: Leaderboard entry, ranking, placing
 
 **Invite**:
-A time-limited credential emailed to one person for one Event, granting access as an unclaimed account. Issued either by the organiser to a Captain, or by a Captain to their partner. Expires shortly after the Event ends, by design, to push the recipient into claiming a real account.
+A time-limited credential emailed to one person for one Event, granting access as an unclaimed account. Issued either by the organiser to a Captain, or by a Captain to their partner. Expires shortly after the Event ends, by design, to push the recipient into claiming a real account. It is also the right to enter an Invite-only Event, and stays so once it has expired or been claimed: what it stops being is a way to log in.
 _Avoid_: Magic link (that means permanent passwordless login, which this deliberately is not), invitation email
+
+**Registration Mode**:
+Whether an Event is Open — anyone may enter it — or Invite only — only someone holding an Invite to it may. It governs who may enter from then on, never who is already in: switching it leaves every Attendee where they are. Organisers may always enter people, whatever the mode.
+_Avoid_: Privacy, access, visibility (an Invite-only Event is as visible as an Open one)
 
 **Captain**:
 The Player who registers an Attendee and invites its other members.
