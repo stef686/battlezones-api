@@ -45,7 +45,7 @@ const { data: flags } = useQuery({
  * The columns a correction is entered in. The flags list carries no Score
  * Types, so they are read once for the Event rather than per flag.
  */
-const { data: scoreTypes } = useQuery({
+const { data: scoreTypes, isError: scoreTypesFailed } = useQuery({
   queryKey: computed(() => keys.scoreTypes(props.eventSlug)),
   queryFn: () => fetchScoreTypes(client, props.eventSlug),
   enabled: mayOrganise,
@@ -161,6 +161,17 @@ function title(flag: ResultFlag): string {
         data-testid="no-flags"
       >
         Nothing is disputed. Flagged results turn up here.
+      </AppAlert>
+
+      <!-- Without the columns there is nothing to enter a correction in, and a
+           button that never enables says nothing about why. Closing a flag
+           needs no scores, so that stays open. -->
+      <AppAlert
+        v-if="queue.length > 0 && scoreTypesFailed"
+        data-testid="score-types-error"
+        tone="error"
+      >
+        The score columns could not be loaded, so corrections cannot be entered. Reload to try again.
       </AppAlert>
 
       <section

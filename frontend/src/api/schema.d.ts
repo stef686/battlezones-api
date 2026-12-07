@@ -6228,7 +6228,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, and derived Score Types are rejected. */
+                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, each a number of up to two decimal places. Derived Score Types are rejected. */
                     scores: Record<string, never>;
                 };
             };
@@ -6330,7 +6330,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, and derived Score Types are rejected. */
+                    /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, each a number of up to two decimal places. Derived Score Types are rejected. */
                     scores: Record<string, never>;
                 };
             };
