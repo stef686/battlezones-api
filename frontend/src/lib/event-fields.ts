@@ -105,15 +105,18 @@ export function scoreTypeRowOf(scoreType: ScoreType): ScoreTypeRow {
 
 let added = 0;
 
-/** A blank column, ready to be named. */
-export function blankScoreTypeRow(): ScoreTypeRow {
+/**
+ * A blank column, ready to be named. Worked out from the result where asked:
+ * once Results are in, that is the only kind of column that can be added.
+ */
+export function blankScoreTypeRow(derived = false): ScoreTypeRow {
     return {
         id: null,
         key: `new-${++added}`,
         name: '',
         abbreviation: '',
         sort_direction: 'desc',
-        is_derived: false,
+        is_derived: derived,
         is_primary: false,
         counts_for_ranking: true,
         win_points: '',

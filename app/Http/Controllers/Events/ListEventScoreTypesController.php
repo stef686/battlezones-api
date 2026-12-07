@@ -18,7 +18,7 @@ use Knuckles\Scribe\Attributes\UrlParam;
 #[Authenticated]
 class ListEventScoreTypesController extends Controller
 {
-    #[Endpoint('List Score Types', 'Organisers only. The columns this Event is scored on, in the order they are shown, with the points behind a derived column and whether any Game has been scored under it yet.')]
+    #[Endpoint('List Score Types', 'Organisers only. The columns this Event is scored on, in the order they are shown, with the points behind a derived column and whether any Game has been scored under it yet. `meta.submitted_locked` is true once any Game has a Result: from then on, the columns Players enter cannot be added, removed or switched to worked out.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[Response(['data' => [[
         'id' => 1,
@@ -35,7 +35,7 @@ class ListEventScoreTypesController extends Controller
         'loss_points' => '0.00',
         'display_order' => 0,
         'is_scored' => true,
-    ]]])]
+    ]], 'meta' => ['submitted_locked' => true]])]
     public function __invoke(Request $request, Event $event): AnonymousResourceCollection
     {
         abort_unless($event->isVisibleTo($request->user()), 404);
@@ -47,6 +47,7 @@ class ListEventScoreTypesController extends Controller
             ->orderBy('display_order')
             ->get();
 
-        return EventScoreTypeResource::collection($scoreTypes);
+        return EventScoreTypeResource::collection($scoreTypes)
+            ->additional(['meta' => ['submitted_locked' => $event->hasResults()]]);
     }
 }

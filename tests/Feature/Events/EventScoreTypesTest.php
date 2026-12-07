@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\EventStatus;
+use App\Enums\RoundStatus;
 use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\EventScoreType;
@@ -449,3 +450,182 @@ test('a non-organiser cannot find the score types of a hidden event, rather than
         ->getJson(route('events.score-types.index', ['event' => $event->slug]))
         ->assertNotFound();
 })->with('hidden event statuses');
+
+/**
+ * A row of the score type set as the replace endpoint takes it.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function scoreTypeRow(?EventScoreType $scoreType, array $overrides = []): array
+{
+    $derived = $scoreType?->is_derived ?? false;
+
+    return [
+        ...($scoreType === null ? [] : ['id' => $scoreType->id]),
+        'name' => $scoreType->name ?? 'Painting',
+        'sort_direction' => 'desc',
+        'is_derived' => $derived,
+        'is_primary' => $scoreType->is_primary ?? false,
+        'counts_for_ranking' => $scoreType?->ranking_order !== null,
+        ...($derived ? ['win_points' => 3, 'draw_points' => 1, 'loss_points' => 0] : []),
+        ...$overrides,
+    ];
+}
+
+test('once results are in, a column players enter cannot be added', function () {
+    [$event] = submittedGame();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [
+                scoreTypeRow($victoryPoints),
+                scoreTypeRow(null, ['name' => 'Painting']),
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['score_types.1.is_derived' => 'Results are in, so the columns Players enter are fixed.']);
+
+    expect($event->scoreTypes()->count())->toBe(1);
+});
+
+test('once results are in, a column players enter cannot be removed, even one nothing was scored on', function () {
+    [$event] = submittedGame();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+    $painting = EventScoreType::factory()->for($event)->create(['name' => 'Painting', 'slug' => 'painting', 'display_order' => 2]);
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [scoreTypeRow($victoryPoints)],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['score_types' => 'Painting cannot be removed.']);
+
+    expect(EventScoreType::query()->whereKey($painting->id)->exists())->toBeTrue();
+});
+
+test('once results are in, a column cannot be switched between entered and worked out', function () {
+    [$event] = submittedGame();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+    $matchPoints = EventScoreType::factory()->matchPoints()->for($event)->create(['display_order' => 0]);
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [
+                scoreTypeRow($matchPoints, ['is_derived' => false]),
+                scoreTypeRow($victoryPoints, ['is_derived' => true, 'win_points' => 1, 'draw_points' => 0, 'loss_points' => 0]),
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['score_types.0.is_derived', 'score_types.1.is_derived']);
+
+    expect($victoryPoints->refresh()->is_derived)->toBeFalse()
+        ->and($matchPoints->refresh()->is_derived)->toBeTrue();
+});
+
+test('before any result, columns players enter can still be added, removed and switched', function () {
+    $event = pairableEvent();
+    $matchPoints = $event->scoreTypes()->where('slug', 'match-points')->firstOrFail();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [
+                scoreTypeRow($matchPoints, ['is_derived' => false]),
+                scoreTypeRow(null, ['name' => 'Painting']),
+            ],
+        ])
+        ->assertSuccessful();
+
+    expect(EventScoreType::query()->whereKey($victoryPoints->id)->exists())->toBeFalse()
+        ->and($matchPoints->refresh()->is_derived)->toBeFalse();
+});
+
+test('once results are in, columns can still be renamed, reordered, re-headed and re-ranked, and worked-out columns come and go', function () {
+    [$event] = submittedGame();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+    $bonus = EventScoreType::factory()->matchPoints()->for($event)->create(['name' => 'Bonus', 'slug' => 'bonus', 'display_order' => 2]);
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [
+                scoreTypeRow(null, ['name' => 'Match Points', 'is_derived' => true, 'counts_for_ranking' => true, 'win_points' => 3, 'draw_points' => 1, 'loss_points' => 0]),
+                scoreTypeRow($victoryPoints, ['name' => 'Battle Points', 'abbreviation' => 'BtP', 'is_primary' => false, 'counts_for_ranking' => false]),
+            ],
+        ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.0.slug', 'match-points')
+        ->assertJsonPath('data.1.name', 'Battle Points')
+        ->assertJsonPath('data.1.abbreviation', 'BtP')
+        ->assertJsonPath('data.1.counts_for_ranking', false)
+        ->assertJsonPath('meta.submitted_locked', true);
+
+    expect(EventScoreType::query()->whereKey($bonus->id)->exists())->toBeFalse();
+});
+
+test('a bye\'s auto-awarded match points are not a result, so the columns players enter stay open', function () {
+    $event = pairableEvent();
+    EventAttendee::factory()->count(3)->for($event)->withMember()->create();
+    generatePairings($event);
+
+    $matchPoints = $event->scoreTypes()->where('slug', 'match-points')->firstOrFail();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->firstOrFail();
+
+    expect(GameScore::query()->where('event_score_type_id', $matchPoints->id)->exists())->toBeTrue();
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [
+                scoreTypeRow($matchPoints),
+                scoreTypeRow($victoryPoints),
+                scoreTypeRow(null, ['name' => 'Painting']),
+            ],
+        ])
+        ->assertSuccessful();
+});
+
+test('a bye whose scores an organiser entered is a result, and fixes the columns players enter', function () {
+    $event = pairableEvent();
+    EventAttendee::factory()->count(3)->for($event)->withMember()->create();
+    $round = generatePairings($event);
+    $round->forceFill(['status' => RoundStatus::Live])->save();
+    $event->forceFill(['status' => EventStatus::Active])->save();
+
+    $bye = $round->games()->where('is_bye', true)->with('attendees')->sole();
+    $organiser = organiserOf($event);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $bye->id]), [
+            'scores' => [$bye->attendees->sole()->id => ['victory-points' => 60]],
+        ])
+        ->assertSuccessful();
+
+    $this->actingAs($organiser)
+        ->putJson(route('events.score-types.replace', ['event' => $event->slug]), [
+            'score_types' => [
+                ...$event->scoreTypes()->orderBy('display_order')->get()->map(fn (EventScoreType $scoreType): array => scoreTypeRow($scoreType))->all(),
+                scoreTypeRow(null, ['name' => 'Painting']),
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['score_types.2.is_derived']);
+});
+
+test('the columns say whether the ones players enter are fixed yet', function () {
+    $event = Event::factory()->active()->create();
+    EventScoreType::factory()->victoryPoints()->for($event)->create();
+    $organiser = organiserOf($event);
+
+    $this->actingAs($organiser)
+        ->getJson(route('events.score-types.index', ['event' => $event->slug]))
+        ->assertSuccessful()
+        ->assertJsonPath('meta.submitted_locked', false);
+
+    [$scored] = submittedGame();
+
+    $this->actingAs(organiserOf($scored))
+        ->getJson(route('events.score-types.index', ['event' => $scored->slug]))
+        ->assertSuccessful()
+        ->assertJsonPath('meta.submitted_locked', true);
+});

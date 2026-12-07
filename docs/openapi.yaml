@@ -5824,7 +5824,7 @@ paths:
     get:
       summary: 'List Score Types'
       operationId: listScoreTypes
-      description: 'Organisers only. The columns this Event is scored on, in the order they are shown, with the points behind a derived column and whether any Game has been scored under it yet.'
+      description: 'Organisers only. The columns this Event is scored on, in the order they are shown, with the points behind a derived column and whether any Game has been scored under it yet. `meta.submitted_locked` is true once any Game has a Result: from then on, the columns Players enter cannot be added, removed or switched to worked out.'
       parameters: []
       responses:
         200:
@@ -5867,6 +5867,11 @@ paths:
                           type: integer
                         is_scored:
                           type: boolean
+                  meta:
+                    type: object
+                    properties:
+                      submitted_locked:
+                        type: boolean
         401:
           description: 'The request carries no valid token.'
           content:
@@ -5924,6 +5929,11 @@ paths:
                           type: integer
                         is_scored:
                           type: boolean
+                  meta:
+                    type: object
+                    properties:
+                      submitted_locked:
+                        type: boolean
         401:
           description: 'The request carries no valid token.'
           content:
@@ -5934,7 +5944,7 @@ paths:
                   message:
                     type: string
         422:
-          description: 'The submitted data failed validation.'
+          description: 'The set failed validation. Once any Game has a Result, adding or removing a column Players enter, or switching a column between entered and worked out, is refused.'
           content:
             application/json:
               schema:
@@ -5945,7 +5955,7 @@ paths:
                   errors:
                     type: object
                     properties:
-                      field_name:
+                      score_types.2.is_derived:
                         type: array
                         items:
                           type: string

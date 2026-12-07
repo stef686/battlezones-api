@@ -25,10 +25,35 @@ export interface ScoreType {
     is_scored: boolean;
 }
 
+/**
+ * An Event's columns, and whether the ones Players enter are fixed yet.
+ *
+ * `submittedLocked` turns true once any Game has a Result: every Result
+ * carries a value for each submitted column, so the API then refuses adding
+ * or removing one, or switching a column between entered and worked out.
+ */
+export interface ScoreTypeSet {
+    scoreTypes: ScoreType[];
+    submittedLocked: boolean;
+}
+
+interface ScoreTypeSetBody {
+    data: ScoreType[];
+    meta?: { submitted_locked?: boolean };
+}
+
+/**
+ * Unknown reads as locked, as the format screen treats a shape it cannot
+ * confirm: the API is the backstop either way, but a control offered and then
+ * refused is worse than one held back.
+ */
+function scoreTypeSetOf(body: ScoreTypeSetBody): ScoreTypeSet {
+    return { scoreTypes: body.data, submittedLocked: body.meta?.submitted_locked !== false };
+}
+
 /** The columns this Event is scored on, in the order they are shown. Organisers only. */
-export function fetchScoreTypes(client: ApiClient, slug: string): Promise<ScoreType[]> {
-    return client.get<{ data: ScoreType[] }>(`/api/events/${slug}/score-types`)
-        .then((response) => response.data);
+export function fetchScoreTypes(client: ApiClient, slug: string): Promise<ScoreTypeSet> {
+    return client.get<ScoreTypeSetBody>(`/api/events/${slug}/score-types`).then(scoreTypeSetOf);
 }
 
 /** One Score Type as an Organiser sends it back. Slugs are the server's alone. */
@@ -54,7 +79,7 @@ export interface ScoreTypeChange {
  * ranking sets the ranking order, so the columns and the Standings can never
  * half-land against each other.
  */
-export function replaceScoreTypes(client: ApiClient, slug: string, scoreTypes: ScoreTypeChange[]): Promise<ScoreType[]> {
-    return client.put<{ data: ScoreType[] }>(`/api/events/${slug}/score-types`, { score_types: scoreTypes })
-        .then((response) => response.data);
+export function replaceScoreTypes(client: ApiClient, slug: string, scoreTypes: ScoreTypeChange[]): Promise<ScoreTypeSet> {
+    return client.put<ScoreTypeSetBody>(`/api/events/${slug}/score-types`, { score_types: scoreTypes })
+        .then(scoreTypeSetOf);
 }

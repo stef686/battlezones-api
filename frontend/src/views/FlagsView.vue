@@ -48,6 +48,7 @@ const { data: flags } = useQuery({
 const { data: scoreTypes, isError: scoreTypesFailed } = useQuery({
   queryKey: computed(() => keys.scoreTypes(props.eventSlug)),
   queryFn: () => fetchScoreTypes(client, props.eventSlug),
+  select: (set) => set.scoreTypes,
   enabled: mayOrganise,
   retry: false,
 });

@@ -37,11 +37,12 @@ class ReplaceEventScoreTypesController extends Controller
         'loss_points' => '0.00',
         'display_order' => 0,
         'is_scored' => true,
-    ]]])]
+    ]], 'meta' => ['submitted_locked' => true]])]
+    #[Response(status: 422, content: ['message' => 'Results are in, so the columns Players enter are fixed. Painting cannot be added.', 'errors' => ['score_types.2.is_derived' => ['Results are in, so the columns Players enter are fixed. Painting cannot be added.']]], description: 'The set failed validation. Once any Game has a Result, adding or removing a column Players enter, or switching a column between entered and worked out, is refused.')]
     public function __invoke(ReplaceEventScoreTypesRequest $request, Event $event): AnonymousResourceCollection
     {
         return EventScoreTypeResource::collection(
             $this->replaceScoreTypes->execute($event, $request->scoreTypes()),
-        );
+        )->additional(['meta' => ['submitted_locked' => $event->hasResults()]]);
     }
 }

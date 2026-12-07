@@ -55,7 +55,7 @@ const forbidden = computed(() => event.value !== undefined && !mayOrganise.value
 const entered = computed(() => event.value?.attendees_count ?? null);
 const shapeLocked = computed(() => entered.value !== 0);
 
-const { data: scoreTypes } = useQuery({
+const { data: scoreTypeSet } = useQuery({
   queryKey: computed(() => keys.scoreTypes(props.eventSlug)),
   queryFn: () => fetchScoreTypes(client, props.eventSlug),
   enabled: mayOrganise,
@@ -65,7 +65,10 @@ const { data: scoreTypes } = useQuery({
 const rows = ref<ScoreTypeRow[] | null>(null);
 const savedRows = ref<string | null>(null);
 
-watch(scoreTypes, (loaded) => {
+/** Whether Results are in, which fixes the columns Players enter. */
+const submittedLocked = computed(() => scoreTypeSet.value?.submittedLocked === true);
+
+watch(scoreTypeSet, (loaded) => {
   if (loaded === undefined) {
     return;
   }
@@ -73,7 +76,7 @@ watch(scoreTypes, (loaded) => {
   // Same rule as the Event fields below: a background refetch never replaces
   // an edit in progress.
   if (rows.value === null || scoringDirty.value === false) {
-    rows.value = loaded.map(scoreTypeRowOf);
+    rows.value = loaded.scoreTypes.map(scoreTypeRowOf);
     savedRows.value = JSON.stringify(rows.value);
   }
 }, { immediate: true });
@@ -102,7 +105,7 @@ async function saveScoring(): Promise<void> {
     const updated = await replaceScoreTypes(client, props.eventSlug, rows.value.map(scoreTypeChangeOf));
 
     queryClient.setQueryData(keys.scoreTypes(props.eventSlug), updated);
-    rows.value = updated.map(scoreTypeRowOf);
+    rows.value = updated.scoreTypes.map(scoreTypeRowOf);
     savedRows.value = JSON.stringify(rows.value);
     scoringDone.value = true;
   } catch (caught) {
@@ -293,9 +296,18 @@ async function save(): Promise<void> {
           class="flex flex-col gap-4"
           @submit.prevent="saveScoring"
         >
+          <p
+            v-if="submittedLocked"
+            data-testid="score-types-locked"
+            class="text-sm text-muted-foreground-1"
+          >
+            Results are in, so the columns Players enter are fixed. You can still rename and reorder them.
+          </p>
+
           <ScoreTypeListEditor
             v-model="rows"
             :errors="rowErrors"
+            :submitted-locked="submittedLocked"
           />
 
           <p
