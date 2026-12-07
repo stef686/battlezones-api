@@ -286,7 +286,7 @@ test('cancelling the event closes the vote to a team that had finished', functio
 
     expect($poll->isOpenFor($voter))->toBeTrue();
 
-    app(CancelEvent::class)->execute($event);
+    app(CancelEvent::class)->execute($event, User::factory()->admin()->create());
     $this->travel(1)->second();
 
     expect($poll->refresh()->isOpenFor($voter))->toBeFalse();

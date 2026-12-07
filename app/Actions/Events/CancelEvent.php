@@ -2,10 +2,17 @@
 
 namespace App\Actions\Events;
 
+use App\Enums\EventInviteRole;
 use App\Enums\EventStatus;
 use App\Models\Event;
+use App\Models\EventAttendeeMembership;
+use App\Models\EventInvite;
+use App\Models\User;
+use App\Notifications\Events\EventCancelledNotification;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,6 +28,8 @@ use Illuminate\Validation\ValidationException;
  * now, one scheduled to open later, and a Favourite Opponent Poll, which opens
  * to each team as it finishes with no `opens_at` at all. Ballots cast stay,
  * and nothing is opened: a Poll never opened stays without an `opens_at`.
+ *
+ * Everyone with a stake in it is told, after commit, by EventCancelledNotification.
  *
  * The write is conditional on the row still being Published or Active, which
  * is the whole race guard: two cancels racing, or a cancel racing an
@@ -49,9 +58,9 @@ class CancelEvent
     /**
      * @throws ValidationException
      */
-    public function execute(Event $event, ?string $reason = null): void
+    public function execute(Event $event, User $cancelledBy, ?string $reason = null): void
     {
-        $cancelled = DB::transaction(function () use ($event, $reason): int {
+        $cancelled = DB::transaction(function () use ($event, $cancelledBy, $reason): int {
             $now = now();
 
             $cancelled = Event::query()
@@ -67,6 +76,11 @@ class CancelEvent
                 $event->polls()
                     ->where(fn (Builder $query) => $query->whereNull('closes_at')->orWhere('closes_at', '>', $now))
                     ->update(['closes_at' => $now]);
+
+                $toTell = $this->peopleToTell($event, $cancelledBy);
+                $notification = EventCancelledNotification::cancelledBy($event->refresh(), $cancelledBy);
+
+                DB::afterCommit(fn () => Notification::send($toTell, $notification));
             }
 
             return $cancelled;
@@ -77,6 +91,30 @@ class CancelEvent
         if ($cancelled === 0) {
             throw ValidationException::withMessages(['status' => self::refusalFor($event->status)]);
         }
+    }
+
+    /**
+     * Everyone with a stake in the Event, once each, never the canceller:
+     * every Player of every Attendee (Dropped ones included), every
+     * Organiser, and every holder of a Captain Invite, who was asked in and
+     * may not have entered yet.
+     *
+     * @return Collection<int, User>
+     */
+    private function peopleToTell(Event $event, User $cancelledBy): Collection
+    {
+        $eventId = $event->getKey();
+
+        return User::query()
+            ->where(fn (Builder $query) => $query
+                ->whereIn('id', EventAttendeeMembership::query()->where('event_id', $eventId)->select('user_id'))
+                ->orWhereIn('id', DB::table('event_organisers')->where('event_id', $eventId)->select('user_id'))
+                ->orWhereIn('id', EventInvite::query()
+                    ->where('event_id', $eventId)
+                    ->where('role', EventInviteRole::Captain)
+                    ->select('user_id')))
+            ->whereKeyNot($cancelledBy->getKey())
+            ->get();
     }
 
     private static function refusalFor(EventStatus $status): string
