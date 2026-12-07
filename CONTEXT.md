@@ -9,7 +9,7 @@ The platform account a person signs in with. One User may be a Player in many Ev
 _Avoid_: Account (in code), member, profile
 
 **Event**:
-A single competition run by an organiser, identified publicly by its slug. Every piece of competition data belongs to exactly one Event. An Event is Draft from creation until it is published, and may later be Cancelled; in either state only its Organisers can see it, and to everyone else it does not exist. A Draft is being set up: nobody can enter it, be added to it, or be invited into it until it is published. Its Rounds are seen by everyone only once the Event is under way, but by its Organisers always.
+A single competition run by an organiser, identified publicly by its slug. Every piece of competition data belongs to exactly one Event. An Event is Draft from creation until it is published, and only its Organisers can see a Draft: to everyone else it does not exist. A published Event may later be Cancelled, which is final; it is then no longer listed, but anyone holding its link can still open it and see that it was called off. Nothing in a Cancelled Event can change: it stands as a record of what was there. A Draft is being set up: nobody can enter it, be added to it, or be invited into it until it is published. Its Rounds are seen by everyone only once the Event is under way or has been Cancelled, but by its Organisers always.
 _Avoid_: Tournament, comp
 
 **Attendee**:
@@ -27,7 +27,7 @@ _Avoid_: Attendee, member, user (a User is the platform account; a Player is tha
 _Except_: The account drawer heads the Events a User competes in "Player". That is copy grouping destinations, not a platform-wide role — there is no global Player status and no code should model one.
 
 **Organiser**:
-A User trusted to run an Event — publishing Rounds, correcting results, opening Polls, and reading tallies. One Organiser leads and may appoint the others; whoever creates an Event is its lead. An Organiser need not compete; one who does is also a Player in that Event, so their corrections are recorded against their name rather than forbidden.
+A User trusted to run an Event — publishing Rounds, correcting results, opening Polls, and reading tallies. One Organiser leads and may appoint the others; whoever creates an Event is its lead, and only the lead may publish it or call it off. An Organiser need not compete; one who does is also a Player in that Event, so their corrections are recorded against their name rather than forbidden.
 _Avoid_: TO, admin (an admin runs the platform; an Organiser runs one Event), host
 _Except_: The account drawer heads the Events a User organises "Organiser". That is copy, not a platform-wide role — every User sees it, and no code should gate on or model a global Organiser status.
 
