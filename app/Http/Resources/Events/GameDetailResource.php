@@ -33,6 +33,10 @@ class GameDetailResource extends JsonResource
     ];
 
     /**
+     * `result.flag` is sent to the Event's Organisers only. That a Game is
+     * flagged is everybody's business, but what the flag says is between its
+     * Player and the Organisers, and My game answers in this shape to Players.
+     *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
@@ -72,8 +76,6 @@ class GameDetailResource extends JsonResource
                     'name' => $this->editedBy->name,
                 ]),
                 'is_flagged' => $this->openResultFlag !== null,
-                // What a flag says is between its Player and the Organisers:
-                // My game answers in this shape too, and its Players read it.
                 'flag' => $this->when(
                     $this->round->event->isOrganisedBy($request->user('sanctum')),
                     fn (): ?array => $this->openResultFlag === null ? null : [

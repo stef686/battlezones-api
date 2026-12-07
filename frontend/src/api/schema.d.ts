@@ -6276,7 +6276,14 @@ export interface operations {
                                 edited_at?: string | null;
                                 edited_by?: string | null;
                                 is_flagged?: boolean;
-                                flag?: string | null;
+                                flag?: {
+                                    reason?: string;
+                                    flagged_by?: {
+                                        id?: number;
+                                        name?: string;
+                                    };
+                                    flagged_at?: string;
+                                };
                             };
                             attendees?: {
                                 id?: number;

@@ -169,3 +169,20 @@ export function reanchored(iso: string, from: string, to: string): string {
 
     return eventTimestamp(date, time, to);
 }
+
+/**
+ * A moment as the hall read it, day and time together: "Sat 12 Sep, 14:20".
+ * For a moment that may be from another day of a multi-day Event, where the
+ * time alone would read as today.
+ */
+export function dayAndTimeIn(iso: string, timeZone: string): string {
+    return new Date(iso).toLocaleString(undefined, {
+        timeZone,
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    });
+}

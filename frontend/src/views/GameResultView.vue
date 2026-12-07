@@ -28,7 +28,7 @@ import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
-import { wallClockIn } from '@/lib/dates';
+import { dayAndTimeIn } from '@/lib/dates';
 import { useSessionStore } from '@/stores/session';
 
 const props = defineProps<{ eventSlug: string; gameId: string }>();
@@ -119,11 +119,11 @@ async function showStanding(stored: Game): Promise<void> {
 /** The open flag, which the API sends an Organiser alone. */
 const flag = computed(() => game.value?.result.flag ?? null);
 
-/** When the flag was raised, as the hall's clock read it. */
+/** When the flag was raised, as the hall's clock read it, with the day. */
 const flaggedAt = computed(() => {
   const at = flag.value?.flagged_at ?? null;
 
-  return at === null ? null : wallClockIn(at, event.value?.timezone ?? 'UTC').slice(11);
+  return at === null ? null : dayAndTimeIn(at, event.value?.timezone ?? 'UTC');
 });
 
 const closingFlag = ref(false);
@@ -140,13 +140,14 @@ async function closeFlag(): Promise<void> {
   try {
     await resolveFlag(client, props.eventSlug, game.value.id);
     flagClosed.value = true;
-
-    await queryClient.invalidateQueries({ queryKey: keys.game(props.eventSlug, game.value.id) });
-    await queryClient.invalidateQueries({ queryKey: keys.flags(props.eventSlug) });
-    await queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) });
   } catch (caught) {
     problem.value = caught instanceof ApiError ? caught.message : 'The flag could not be closed.';
   } finally {
+    // Reread either way: a failure may mean a co-Organiser closed it from the
+    // Flags queue, and the screen should stop offering a flag that is gone.
+    await queryClient.invalidateQueries({ queryKey: keys.game(props.eventSlug, game.value.id) });
+    await queryClient.invalidateQueries({ queryKey: keys.flags(props.eventSlug) });
+    await queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) });
     closingFlag.value = false;
   }
 }
@@ -271,7 +272,7 @@ async function submit(): Promise<void> {
         <h2 class="text-xs font-medium uppercase tracking-widest text-muted-foreground">
           Flagged by {{ flag.flagged_by.name }}
           <template v-if="flag.flagged_at && flaggedAt">
-            at <time :datetime="flag.flagged_at">{{ flaggedAt }}</time>
+            · <time :datetime="flag.flagged_at">{{ flaggedAt }}</time>
           </template>
         </h2>
         <p
