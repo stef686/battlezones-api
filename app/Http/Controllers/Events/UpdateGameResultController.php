@@ -22,7 +22,7 @@ class UpdateGameResultController extends Controller
 {
     public function __construct(private StoreGameScores $storeGameScores) {}
 
-    #[Endpoint('Correct a Game Result', 'Organisers only, at any point and in any Round. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.')]
+    #[Endpoint('Correct a Game Result', 'Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('game_id', 'integer', 'The id of the game.', example: 1)]
     #[Response(['data' => [
@@ -46,6 +46,7 @@ class UpdateGameResultController extends Controller
             'scores' => ['match-points' => 3, 'victory-points' => 85],
         ]],
     ]])]
+    #[Response(status: 422, content: ['message' => 'There is no result on this game to correct.', 'errors' => ['game' => ['There is no result on this game to correct.']]], description: 'The scores failed validation, or the Game has no Result yet to correct: a first entry is submitted instead.')]
     public function __invoke(UpdateGameResultRequest $request, Event $event, Game $game): GameDetailResource
     {
         $scoresByAttendee = $request->scoresByAttendeeId();

@@ -113,6 +113,18 @@ export async function submitResult(
     }
 }
 
+/**
+ * The Game as it stands, carried by a 409 from a submission that lost the
+ * race, or null for any other failure.
+ */
+export function conflictingGame(error: unknown): Game | null {
+    if (!(error instanceof ApiError) || error.kind !== 'conflict') {
+        return null;
+    }
+
+    return (error.body as ConflictBody | null)?.data ?? null;
+}
+
 async function reconcile(
     client: ApiClient,
     path: string,
@@ -123,14 +135,9 @@ async function reconcile(
     try {
         return { status: 'submitted', game: await sendOnce(client, path, body) };
     } catch (error) {
-        if (!(error instanceof ApiError) || error.kind !== 'conflict') {
-            throw error;
-        }
+        const game = conflictingGame(error);
 
-        const conflict = error.body as ConflictBody;
-        const game = conflict.data;
-
-        if (game === undefined) {
+        if (game === null || !(error instanceof ApiError)) {
             throw error;
         }
 
@@ -141,11 +148,12 @@ async function reconcile(
 }
 
 /**
- * Write a result an Organiser is responsible for.
+ * Correct a Result an Organiser is responsible for.
  *
- * Two cases share this: a Bye, which has no opponent to agree scores with,
- * and a disputed result an Organiser has decided. Neither is a Player
- * submission, so the correction is recorded against the Organiser's name.
+ * Only a Game that already has a Result can be corrected: a first entry,
+ * a Bye's included, is a submission whoever makes it, and the API refuses a
+ * correction with nothing to correct. The change is recorded against the
+ * Organiser's name.
  */
 export function correctGameResult(
     client: ApiClient,

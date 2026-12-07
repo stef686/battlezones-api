@@ -8,6 +8,8 @@ paths:
 ## A Game result is claimed once, by conditional update
 First submission wins. StoreGameResultController claims the Game with `Game::whereKey(...)->whereNull('submitted_at')->update(...)` and 409s when zero rows change — that conditional update is the entire race guard, so never replace it with a read-then-write or a `$game->update()`. There is deliberately no self-correction path: a wrong score is fixed by flagging it for an Organiser, not by resubmitting.
 
+Submission is one act whoever does it. `SubmitGameResultRequest` admits a member of the Game or an Organiser of the Event, through the same claim, and only an Organiser submits a Bye's Result. `PUT …/result` (the Correction) refuses a Game with no Result, 422 under `game`: scores written there without `submitted_at` would leave the Game open to a Player submission that silently overwrites them, and give the Players nothing to flag. So the SPA's first entry — the Organiser's result screen (`game-result`), and the Organise screen's Bye entry while `result.submitted_at` is null — goes through `POST`, and only a later change through `PUT`.
+
 A Result is whole or absent (see `CONTEXT.md`). `GameResultRequest::after()` refuses a submission, a Correction or a Bye entry unless every Attendee in the Game has a value for **every submitted Score Type**, each missing one keyed `scores.{attendeeId}.{slug}` (`Enter {name} for every team.`). That is also what keeps `StoreGameScores` from deriving Match Points from a score that is not there, so do not relax it to "at least one".
 
 ## Self-service endpoints address the current user, never a {user} id

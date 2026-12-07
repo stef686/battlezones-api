@@ -25,7 +25,7 @@ class StoreGameResultController extends Controller
 {
     public function __construct(private StoreGameScores $storeGameScores) {}
 
-    #[Endpoint('Submit a Game Result', 'Either Player in a Game submits scores for both Attendees. The first submission wins and locks the Game: a later one is rejected and the result has to be flagged for an Organiser instead. Derived Score Types such as Match Points are computed server-side.')]
+    #[Endpoint('Submit a Game Result', 'Either Player in a Game, or an Organiser of the Event, submits scores for every Attendee. Only an Organiser submits a Bye\'s result. The first submission wins and locks the Game: a later one is rejected, and the result has to be flagged for an Organiser or corrected by one instead. Derived Score Types such as Match Points are computed server-side.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('game_id', 'integer', 'The id of the game.', example: 1)]
     #[Response(['data' => [
@@ -73,6 +73,7 @@ class StoreGameResultController extends Controller
             ]],
         ],
     ], status: 409, description: 'A result already exists. The body carries the Game as it stands, so a client whose own submission lost its response can recognise it rather than reporting a dispute.')]
+    #[Response(status: 403, content: ['message' => 'An organiser enters the result for a bye.'], description: 'A Player tried to submit a Bye\'s result.')]
     public function __invoke(SubmitGameResultRequest $request, Event $event, Game $game): JsonResponse
     {
         $scoresByAttendee = $request->scoresByAttendeeId();

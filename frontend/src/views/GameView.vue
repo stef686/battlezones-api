@@ -13,7 +13,7 @@
  * lists are read together, and scrolling past the opposing team's to reach
  * them is the whole cost of a doubles Event.
  */
-import { ChevronLeft } from 'lucide-vue-next';
+import { ChevronLeft, Pencil } from 'lucide-vue-next';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -48,6 +48,9 @@ const { data: game, isPending, error } = useQuery({
   queryFn: () => fetchGame(client, props.eventSlug, gameId.value),
   retry: false,
 });
+
+/** Whether this reader runs the Event, and so may enter or correct the Result. */
+const mayOrganise = computed(() => event.value?.viewer?.permissions.organise === true);
 
 // A Game in a Draft Round and one that does not exist both answer 404 here.
 const missing = computed(() => error.value instanceof ApiError && error.value.kind === 'not_found');
@@ -133,13 +136,27 @@ function isRevealed(member: GameMember): boolean {
             {{ title }}
           </h1>
 
-          <span
-            v-if="game.result.submitted_at"
-            data-testid="game-finished"
-            class="game-label shrink-0"
-          >
-            Finished
-          </span>
+          <div class="flex shrink-0 items-center gap-2">
+            <span
+              v-if="game.result.submitted_at"
+              data-testid="game-finished"
+              class="game-label"
+            >
+              Finished
+            </span>
+
+            <!-- Offered on the permission the API sent, never hidden with CSS:
+                 a Player has no Result to enter here. -->
+            <RouterLink
+              v-if="mayOrganise"
+              :to="{ name: 'game-result', params: { eventSlug: props.eventSlug, gameId: game.id } }"
+              data-testid="enter-result"
+              class="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground-1 hover:bg-surface hover:text-foreground focus:bg-surface focus:text-foreground focus:outline-hidden"
+            >
+              <Pencil class="size-4 shrink-0" />
+              <span class="sr-only">{{ game.result.submitted_at ? 'Correct the result' : 'Enter the result' }}</span>
+            </RouterLink>
+          </div>
         </header>
       </div>
 

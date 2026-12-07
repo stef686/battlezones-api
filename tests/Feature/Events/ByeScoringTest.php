@@ -34,12 +34,14 @@ test('an organiser enters victory points for a bye and it counts as a win', func
     [$event, $game, $attendee, $organiser, $matchPoints, $victoryPoints] = byeGame();
 
     $this->actingAs($organiser)
-        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
             'scores' => [
                 $attendee->id => ['victory-points' => 60],
             ],
         ])
         ->assertSuccessful();
+
+    expect($game->refresh()->submitted_by_user_id)->toBe($organiser->id);
 
     $scores = GameScore::query()->where('game_id', $game->id)->get()->keyBy('event_score_type_id');
 
@@ -53,7 +55,7 @@ test('a bye entry missing a submitted score type is refused', function () {
     EventScoreType::factory()->for($event)->create(['name' => 'Secondary Objectives', 'slug' => 'secondary-objectives', 'display_order' => 2]);
 
     $this->actingAs($organiser)
-        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
             'scores' => [
                 $attendee->id => ['victory-points' => 60],
             ],
@@ -91,7 +93,8 @@ test('a player cannot submit a result for a bye', function () {
         ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
             'scores' => [$attendee->id => ['victory-points' => 60]],
         ])
-        ->assertForbidden();
+        ->assertForbidden()
+        ->assertJsonPath('message', 'An organiser enters the result for a bye.');
 });
 
 test('a bye appears in standings with its awarded points', function () {
@@ -100,7 +103,7 @@ test('a bye appears in standings with its awarded points', function () {
     $other = EventAttendee::factory()->for($event)->withMember()->create();
 
     $this->actingAs($organiser)
-        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
             'scores' => [$attendee->id => ['victory-points' => 60]],
         ])
         ->assertSuccessful();
@@ -142,7 +145,7 @@ test('a bye win is awarded once, and entering victory points does not rewrite it
     ]);
 
     $this->actingAs($organiser)
-        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
             'scores' => [
                 $attendee->id => ['victory-points' => 60],
             ],
@@ -173,4 +176,23 @@ test('result attribution cannot be mass assigned onto a game', function () {
         ->and($game->submitted_at)->toBeNull()
         ->and($game->edited_by_user_id)->toBeNull()
         ->and($game->edited_at)->toBeNull();
+});
+
+test('a later change to a bye\'s result is a correction', function () {
+    [$event, $game, $attendee, $organiser, , $victoryPoints] = byeGame();
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [$attendee->id => ['victory-points' => 60]],
+        ])
+        ->assertSuccessful();
+
+    $this->actingAs($organiser)
+        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [$attendee->id => ['victory-points' => 45]],
+        ])
+        ->assertSuccessful();
+
+    expect($game->refresh()->edited_by_user_id)->toBe($organiser->id)
+        ->and(GameScore::query()->where('game_id', $game->id)->where('event_score_type_id', $victoryPoints->id)->value('value'))->toBe('45.00');
 });

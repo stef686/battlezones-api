@@ -163,6 +163,14 @@ const routes: RouteRecordRaw[] = [
         meta: { public: true },
     },
     {
+        // An Organiser's screen for a Game's Result. Not public: only an
+        // Organiser enters one here, and anyone else is told it is not there.
+        path: '/events/:eventSlug/games/:gameId/result',
+        name: 'game-result',
+        component: () => import('@/views/GameResultView.vue'),
+        props: true,
+    },
+    {
         path: '/events/:eventSlug/organise',
         name: 'organise',
         component: () => import('@/views/OrganiseView.vue'),
