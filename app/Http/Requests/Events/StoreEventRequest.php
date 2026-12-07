@@ -40,7 +40,7 @@ use Knuckles\Scribe\Attributes\BodyParam;
 #[BodyParam('colour', 'string', 'The Event Colour, as a lowercase #rrggbb hex. Left out or null for the platform colour. Editable later.', required: false, example: '#c2410c')]
 #[BodyParam('pairing_format', 'string', 'How Rounds are paired. Only formats that are built are accepted: swiss or round_robin. It can never be changed.', required: true, example: 'swiss')]
 #[BodyParam('settings', 'object', 'How the Event is played. Left out or null, it runs open-ended and Players need not pick a side.', required: false)]
-#[BodyParam('settings.round_count', 'integer', 'How many Rounds the Event runs, 1 to 20. Null for open-ended.', required: false, example: 5)]
+#[BodyParam('settings.round_count', 'integer', 'How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning.', required: false, example: 5)]
 #[BodyParam('settings.requires_opposed_allegiance', 'boolean', 'Whether Players pick a side, and are paired against the other one. Refused for a round_robin, for now.', required: false, example: true)]
 #[BodyParam('score_types', 'object[]', 'The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one.', required: true)]
 #[BodyParam('score_types[].name', 'string', 'What the column is called.', required: true, example: 'Match Points')]
@@ -124,7 +124,7 @@ class StoreEventRequest extends FormRequest
             'ends_at.after_or_equal' => 'The event cannot end before it starts.',
             'pairing_format.Illuminate\\Validation\\Rules\\Enum' => 'Choose a pairing format that is available.',
             'settings.requires_opposed_allegiance.declined_if' => "A round robin can't oppose allegiances yet.",
-            'settings.round_count' => 'Use a whole number of rounds from 1 to '.self::MAX_ROUNDS.', or leave it empty for open-ended.',
+            'settings.round_count' => 'Use a whole number of rounds from 1 to '.self::MAX_ROUNDS.', or leave it empty.',
         ];
     }
 
