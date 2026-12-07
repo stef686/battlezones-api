@@ -320,7 +320,7 @@ function formatProblems(draft: EventDraft): FieldErrors {
     }
 
     if (draft.play.round_count !== '' && !isRoundCount(draft.play.round_count)) {
-        problems['settings.round_count'] = [`Use a whole number of rounds from 1 to ${MAX_ROUNDS}, or leave it empty for open-ended.`];
+        problems['settings.round_count'] = [`Use a whole number of rounds from 1 to ${MAX_ROUNDS}, or leave it empty.`];
     }
 
     if (draft.scoreTypes.length === 0) {

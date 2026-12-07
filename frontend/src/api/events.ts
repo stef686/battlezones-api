@@ -51,7 +51,8 @@ export interface EventSummary {
     timezone_is_fixed?: boolean;
     /**
      * How many Rounds the Event will run, null while that is not known:
-     * open-ended Swiss, or a Round Robin before Round 1 fixes its field.
+     * open-ended Swiss, or a Round Robin with no round count before Round 1
+     * fixes its field.
      * Sent with a single Event read for its viewer, never on a listing.
      */
     round_count?: number | null;
@@ -255,7 +256,10 @@ export interface NewEvent {
     /** Only a format the API has built. Permanent from the moment it exists. */
     pairing_format: PairingFormat;
     settings: {
-        /** Null for open-ended. */
+        /**
+         * Null: Swiss is open-ended, a Round Robin plays everyone once. A
+         * Round Robin given more Rounds than its schedule starts it again.
+         */
         round_count: number | null;
         requires_opposed_allegiance: boolean;
     };

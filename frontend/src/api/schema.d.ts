@@ -3289,7 +3289,7 @@ export interface operations {
                     pairing_format: string;
                     /** @description How the Event is played. Left out or null, it runs open-ended and Players need not pick a side. */
                     settings?: {
-                        /** @description How many Rounds the Event runs, 1 to 20. Null for open-ended. */
+                        /** @description How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. */
                         round_count?: number;
                         /** @description Whether Players pick a side, and are paired against the other one. Refused for a round_robin, for now. */
                         requires_opposed_allegiance?: boolean;
@@ -3457,7 +3457,7 @@ export interface operations {
                             } | null;
                             /** @description Whether the Event has a Schedule block, which fixes its timezone: every block's day is read in it. */
                             timezone_is_fixed: boolean;
-                            /** @description How many Rounds the Event will run. Null while not known: an open-ended Swiss Event, or a Round Robin before Round 1 has fixed its field. */
+                            /** @description How many Rounds the Event will run. Null while not known: an open-ended Swiss Event, or a Round Robin with no round count before Round 1 has fixed its field. */
                             round_count: number | null;
                         };
                     };
