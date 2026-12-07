@@ -39,8 +39,16 @@ _Avoid_: Session, leg
 A single contest between Attendees within a Round, assigned a table number.
 _Avoid_: Match, matchup, fixture
 
+**Result**:
+The scores of one Game: a value for every submitted Score Type, for every Attendee in it. A Result is whole or absent — never partial — and its derived scores are worked out from it rather than entered. It is submitted once, by a Player in the Game or by an Organiser; whoever submits first closes the Game to further submissions.
+_Avoid_: Score (for the whole Game), scoreline, report
+
+**Correction**:
+An Organiser's change to a Result already submitted. Only an Organiser corrects; a Player who disagrees with a Result flags it instead. Entering the first Result on a Game is a submission, not a Correction, even when an Organiser does it.
+_Avoid_: Edit, amendment, override
+
 **Bye**:
-A Game with a single Attendee, created when an Event's Attendee count leaves someone unpairable. It counts as a win, and its Victory Points are entered by an organiser rather than submitted by Players.
+A Game with a single Attendee, created when an Event's Attendee count leaves someone unpairable. It counts as a win, and its Result is entered by an organiser rather than submitted by Players.
 _Avoid_: Ghost game, walkover
 
 **Pairing**:
@@ -52,7 +60,7 @@ The side an Attendee fights for in Events whose setting divides the field in two
 _Avoid_: Side, alignment, army
 
 **Score Type**:
-A named, per-Event dimension a Game is scored on (e.g. Victory Points, Match Points). An Event defines its own set. A Score Type is either submitted by Players or derived by the system from other scores, never both. It carries an abbreviation — the heading it is shown under wherever a column of numbers has no room for the name (MP, VP) — which the platform works out from the name where the Organiser writes none.
+A named, per-Event dimension a Game is scored on (e.g. Victory Points, Match Points). An Event defines its own set. A Score Type is either submitted by Players or derived by the system from other scores, never both. Which Score Types are submitted is fixed once any Game in the Event has a Result. It carries an abbreviation — the heading it is shown under wherever a column of numbers has no room for the name (MP, VP) — which the platform works out from the name where the Organiser writes none.
 _Avoid_: Metric, category, stat
 
 **Match Points**:

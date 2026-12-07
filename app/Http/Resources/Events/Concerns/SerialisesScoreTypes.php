@@ -41,6 +41,9 @@ trait SerialisesScoreTypes
             // is marked however the Event was set up and a client never has
             // to pick when nobody has. Everything else is read on the Game.
             'is_primary' => $type->id === $primary?->id,
+            // A result form offers an input for every column that is not
+            // derived, and none for those that are: the API refuses them.
+            'is_derived' => $type->is_derived,
         ])->all();
     }
 }

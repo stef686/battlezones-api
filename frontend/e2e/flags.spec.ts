@@ -30,8 +30,8 @@ test('a disputed result is flagged, decided by an organiser, and reflected in th
     await page.goto(`/events/${EVENT_SLUG}/my-game`);
 
     // The result goes in the wrong way round, which is what there is to dispute.
-    await page.getByTestId('my-score').fill('70');
-    await page.getByTestId('their-score').fill('85');
+    await page.locator('[data-testid^="score-input-"]').first().fill('70');
+    await page.locator('[data-testid^="score-input-"]').nth(1).fill('85');
     await page.getByTestId('submit-result').click();
     await expect(page.getByTestId('result-submitted')).toBeVisible();
 
@@ -52,8 +52,8 @@ test('a disputed result is flagged, decided by an organiser, and reflected in th
     await expect(queued).toContainText('We agreed 85-70 to me.');
     await expect(queued).toContainText('Ada Lovelace');
 
-    await organiser.locator('[data-testid^="flag-score-"]').first().fill('85');
-    await organiser.locator('[data-testid^="flag-score-"]').nth(1).fill('70');
+    await organiser.locator('[data-testid^="score-input-"]').first().fill('85');
+    await organiser.locator('[data-testid^="score-input-"]').nth(1).fill('70');
     await organiser.locator('[data-testid^="correct-flag-"]').first().click();
 
     // Decided: the queue empties, because a corrected result is not a dispute.

@@ -166,3 +166,22 @@ test('standings reflect an edited result immediately', function () {
         ->assertSuccessful()
         ->assertJsonPath('data.0.attendee.id', $theirs->id);
 });
+
+test('a correction missing a submitted score type for any attendee is refused and the result stands', function () {
+    [$event, $game, $mine, $theirs] = submittedGame();
+    $organiser = organiserOf($event);
+
+    EventScoreType::factory()->for($event)->create(['name' => 'Secondary Objectives', 'slug' => 'secondary-objectives', 'display_order' => 2]);
+
+    $this->actingAs($organiser)
+        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $mine->id => ['victory-points' => 10, 'secondary-objectives' => 3],
+                $theirs->id => ['victory-points' => 99],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(["scores.{$theirs->id}.secondary-objectives" => 'Enter Secondary Objectives for every team.']);
+
+    expect(GameScore::query()->where('game_id', $game->id)->where('event_attendee_id', $mine->id)->value('value'))->toBe('85.00');
+});

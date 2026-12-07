@@ -71,10 +71,12 @@ test('it names the score columns in the order the event declared them', function
         ->assertSuccessful();
 
     // The Game screen shows every column, and is told which of them a Round's
-    // listing leads with so the two screens agree on the number in common.
+    // listing leads with so the two screens agree on the number in common,
+    // and which are worked out rather than entered, so a result form offers
+    // inputs for the rest alone.
     expect($response->json('data.score_types'))->toBe([
-        ['slug' => 'match-points', 'name' => 'Match Points', 'abbreviation' => 'MP', 'is_primary' => false],
-        ['slug' => 'victory-points', 'name' => 'Victory Points', 'abbreviation' => 'VP', 'is_primary' => true],
+        ['slug' => 'match-points', 'name' => 'Match Points', 'abbreviation' => 'MP', 'is_primary' => false, 'is_derived' => true],
+        ['slug' => 'victory-points', 'name' => 'Victory Points', 'abbreviation' => 'VP', 'is_primary' => true, 'is_derived' => false],
     ]);
 });
 

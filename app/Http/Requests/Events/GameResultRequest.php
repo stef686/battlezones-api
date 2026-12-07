@@ -92,8 +92,10 @@ abstract class GameResultRequest extends FormRequest
     }
 
     /**
-     * A result is scored for the whole Game, so a partial write is a
-     * half-recorded Game rather than a smaller version of a valid one.
+     * A Result is whole or absent: a value for every submitted Score Type,
+     * for every Attendee in the Game. A partial write is a half-recorded Game
+     * rather than a smaller version of a valid one, and would leave derived
+     * scores with nothing to be worked out from.
      */
     private function validateScores(Validator $validator): void
     {
@@ -102,6 +104,7 @@ abstract class GameResultRequest extends FormRequest
         }
 
         $scoreTypes = $this->scoreTypes();
+        $submittedScoreTypes = $scoreTypes->reject(fn (EventScoreType $scoreType): bool => $scoreType->is_derived);
         $submitted = $this->array('scores');
 
         $attendeeIds = $this->game()->attendees()->pluck('event_attendees.id')
@@ -132,6 +135,12 @@ abstract class GameResultRequest extends FormRequest
 
                 if ($scoreType->is_derived) {
                     $validator->errors()->add("scores.{$attendeeId}.{$slug}", "{$scoreType->name} is calculated from the submitted scores and cannot be supplied.");
+                }
+            }
+
+            foreach ($submittedScoreTypes as $slug => $scoreType) {
+                if (! array_key_exists($slug, $scores)) {
+                    $validator->errors()->add("scores.{$attendeeId}.{$slug}", "Enter {$scoreType->name} for every team.");
                 }
             }
         }

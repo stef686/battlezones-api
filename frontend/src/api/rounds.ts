@@ -59,6 +59,19 @@ export interface ScoreColumn {
      * so nothing here has to fall back when an Organiser has marked none.
      */
     is_primary: boolean;
+    /**
+     * Worked out from the submitted scores (Match Points) rather than entered.
+     * A result form offers no input for one: the API refuses it.
+     */
+    is_derived: boolean;
+}
+
+/**
+ * The columns a Player enters a result in: every one not worked out from the
+ * others, in the order the Event shows them.
+ */
+export function submittedColumns<Column extends Pick<ScoreColumn, 'is_derived'>>(columns: Column[]): Column[] {
+    return columns.filter((column) => !column.is_derived);
 }
 
 /**

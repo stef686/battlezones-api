@@ -177,7 +177,7 @@ describe('what is holding up the next round', () => {
         return {
             [`/api/events/${EVENT_SLUG}/rounds/3`]: {
                 status: 200,
-                body: { data: { id: 3, number: 1, name: 'Round 1', status: 'live', games } },
+                body: { data: { id: 3, number: 1, name: 'Round 1', status: 'live', score_types: [], games } },
             },
             [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: LIVE_ROUNDS },
             [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: STANDINGS },
@@ -238,6 +238,13 @@ describe('what is holding up the next round', () => {
 });
 
 describe('scoring a bye', () => {
+    /** An Event scored on anything but Victory Points, with Match Points worked out from it. */
+    const SCORE_TYPES = [
+        { slug: 'kill-points', name: 'Kill Points', abbreviation: 'KP', is_primary: true, is_derived: false },
+        { slug: 'match-points', name: 'Match Points', abbreviation: 'MP', is_primary: false, is_derived: true },
+        { slug: 'secondary-objectives', name: 'Secondary Objectives', abbreviation: 'SO', is_primary: false, is_derived: false },
+    ];
+
     function withBye() {
         const games = [
             pairing({ id: 18, table_number: 1, result: { submitted_at: '2026-09-12T12:00:00Z', is_flagged: false } }),
@@ -252,7 +259,7 @@ describe('scoring a bye', () => {
         return {
             [`/api/events/${EVENT_SLUG}/rounds/3`]: {
                 status: 200,
-                body: { data: { id: 3, number: 1, name: 'Round 1', status: 'live', games } },
+                body: { data: { id: 3, number: 1, name: 'Round 1', status: 'live', score_types: SCORE_TYPES, games } },
             },
             [`/api/events/${EVENT_SLUG}/rounds`]: {
                 status: 200,
@@ -276,7 +283,7 @@ describe('scoring a bye', () => {
         expect(bye.text()).toContain('win');
     });
 
-    it('sends the points for the bye Attendee alone', async () => {
+    it('sends every column the Event is scored on for the bye Attendee alone, and nothing worked out from them', async () => {
         const fetch = stubApi({
             ...withBye(),
             [`/api/events/${EVENT_SLUG}/games/21/result`]: { status: 200, body: { data: {} } },
@@ -285,13 +292,18 @@ describe('scoring a bye', () => {
         const view = mountView();
         await flushPromises();
 
-        await view.get('[data-testid="bye-score-21"]').setValue('60');
+        expect(view.find('[data-testid="score-input-11-match-points"]').exists()).toBe(false);
+
+        await view.get('[data-testid="score-input-11-kill-points"]').setValue('60');
+        expect(view.get('[data-testid="save-bye-21"]').attributes('disabled')).toBeDefined();
+
+        await view.get('[data-testid="score-input-11-secondary-objectives"]').setValue('4');
         await view.get('[data-testid="save-bye-21"]').trigger('click');
         await flushPromises();
 
         const saved = fetch.mock.calls.find(([url]) => String(url).endsWith('/games/21/result'))!;
         expect(saved[1]?.method).toBe('PUT');
-        expect(JSON.parse(saved[1]?.body as string)).toEqual({ scores: { 11: { 'victory-points': 60 } } });
+        expect(JSON.parse(saved[1]?.body as string)).toEqual({ scores: { 11: { 'kill-points': 60, 'secondary-objectives': 4 } } });
     });
 
     it('says the points were saved, so an Organiser knows before leaving the screen', async () => {
@@ -305,7 +317,8 @@ describe('scoring a bye', () => {
 
         expect(view.find('[data-testid="bye-saved-21"]').exists()).toBe(false);
 
-        await view.get('[data-testid="bye-score-21"]').setValue('60');
+        await view.get('[data-testid="score-input-11-kill-points"]').setValue('60');
+        await view.get('[data-testid="score-input-11-secondary-objectives"]').setValue('4');
         await view.get('[data-testid="save-bye-21"]').trigger('click');
         await flushPromises();
 

@@ -400,3 +400,69 @@ test('nobody submits a result before the event is under way, not even an organis
 
     expect(GameScore::query()->where('game_id', $game->id)->exists())->toBeFalse();
 })->with('statuses before rounds are public');
+
+test('a result missing a submitted score type for any attendee is refused', function () {
+    $event = EventModel::factory()->active()->create();
+    EventScoreType::factory()->for($event)->create(['name' => 'Kill Points', 'abbreviation' => 'KP', 'slug' => 'kill-points', 'display_order' => 0]);
+    EventScoreType::factory()->for($event)->create(['name' => 'Secondary Objectives', 'abbreviation' => 'SO', 'slug' => 'secondary-objectives', 'display_order' => 1]);
+    EventScoreType::factory()->matchPoints()->rankedAt(1)->for($event)->create(['display_order' => 2]);
+
+    $player = User::factory()->create();
+    $mine = EventAttendee::factory()->for($event)->withMember($player)->create();
+    $theirs = EventAttendee::factory()->for($event)->withMember()->create();
+
+    $game = Game::factory()->for(Round::factory()->for($event)->live())->create();
+    $game->attendees()->attach([$mine->id, $theirs->id]);
+
+    // Kill Points is the column Match Points are worked out from, so leaving
+    // it out is the case that would reach the derivation with nothing to read.
+    $this->actingAs($player)
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $mine->id => ['kill-points' => 12, 'secondary-objectives' => 3],
+                $theirs->id => ['secondary-objectives' => 2],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(["scores.{$theirs->id}.kill-points" => 'Enter Kill Points for every team.'])
+        ->assertJsonMissingValidationErrors(["scores.{$mine->id}.kill-points", "scores.{$mine->id}.secondary-objectives"]);
+
+    expect($game->refresh()->hasResult())->toBeFalse()
+        ->and(GameScore::query()->where('game_id', $game->id)->exists())->toBeFalse();
+});
+
+test('a complete result in an event without victory points is stored and match points are worked out from its first submitted score type', function () {
+    $event = EventModel::factory()->active()->create();
+    EventScoreType::factory()->for($event)->create(['name' => 'Kill Points', 'slug' => 'kill-points', 'display_order' => 0]);
+    EventScoreType::factory()->for($event)->create(['name' => 'Secondary Objectives', 'slug' => 'secondary-objectives', 'display_order' => 1]);
+    $matchPoints = EventScoreType::factory()->matchPoints(win: 3, draw: 1, loss: 0)->rankedAt(1)->for($event)->create(['display_order' => 2]);
+
+    $player = User::factory()->create();
+    $mine = EventAttendee::factory()->for($event)->withMember($player)->create();
+    $theirs = EventAttendee::factory()->for($event)->withMember()->create();
+
+    $game = Game::factory()->for(Round::factory()->for($event)->live())->create();
+    $game->attendees()->attach([$mine->id, $theirs->id]);
+
+    // Theirs wins on Secondary Objectives, so Match Points following Kill
+    // Points proves which column they are worked out from.
+    $this->actingAs($player)
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $mine->id => ['kill-points' => 12, 'secondary-objectives' => 1],
+                $theirs->id => ['kill-points' => 8, 'secondary-objectives' => 5],
+            ],
+        ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.result.submitted_by.id', $player->id);
+
+    $matchPointsOf = fn (EventAttendee $attendee): ?string => GameScore::query()
+        ->where('game_id', $game->id)
+        ->where('event_attendee_id', $attendee->id)
+        ->where('event_score_type_id', $matchPoints->id)
+        ->value('value');
+
+    expect(GameScore::query()->where('game_id', $game->id)->count())->toBe(6)
+        ->and($matchPointsOf($mine))->toBe('3.00')
+        ->and($matchPointsOf($theirs))->toBe('0.00');
+});

@@ -53,14 +53,26 @@ function flag(overrides: Record<string, unknown> = {}) {
             is_bye: false,
             round: { id: 4, number: 2, name: 'Round 2' },
             attendees: [
-                { id: 9, name: 'Sons of Terra', scores: { 'victory-points': '70.00', 'match-points': '0.00' } },
-                { id: 10, name: 'The Warmaster\'s Own', scores: { 'victory-points': '85.00', 'match-points': '3.00' } },
+                { id: 9, name: 'Sons of Terra', scores: { 'kill-points': '70.00', 'match-points': '0.00', 'secondary-objectives': '2.00' } },
+                { id: 10, name: 'The Warmaster\'s Own', scores: { 'kill-points': '85.00', 'match-points': '3.00', 'secondary-objectives': '4.50' } },
             ],
         },
         resolved_at: null,
         ...overrides,
     };
 }
+
+/**
+ * An Event scored on anything but Victory Points, as the format screen reads
+ * it: the flags list carries no Score Types, so the screen asks for them.
+ */
+const SCORE_TYPES = {
+    data: [
+        { id: 1, name: 'Kill Points', abbreviation: 'KP', slug: 'kill-points', sort_direction: 'desc', is_derived: false, is_primary: true, counts_for_ranking: true, ranking_order: 2, win_points: null, draw_points: null, loss_points: null, display_order: 0, is_scored: true },
+        { id: 2, name: 'Match Points', abbreviation: 'MP', slug: 'match-points', sort_direction: 'desc', is_derived: true, is_primary: false, counts_for_ranking: true, ranking_order: 1, win_points: '3.00', draw_points: '1.00', loss_points: '0.00', display_order: 1, is_scored: true },
+        { id: 3, name: 'Secondary Objectives', abbreviation: 'SO', slug: 'secondary-objectives', sort_direction: 'desc', is_derived: false, is_primary: false, counts_for_ranking: false, ranking_order: null, win_points: null, draw_points: null, loss_points: null, display_order: 2, is_scored: true },
+    ],
+};
 
 const NOT_FOUND = { status: 404, body: { message: 'Not Found.' } };
 
@@ -121,6 +133,7 @@ describe('the queue of flagged results', () => {
     it('shows each disputed game, its scores, and what the Player said about it', async () => {
         stubApi({
             [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [flag()] } },
+            [`/api/events/${EVENT_SLUG}/score-types`]: { status: 200, body: SCORE_TYPES },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
         });
 
@@ -135,14 +148,21 @@ describe('the queue of flagged results', () => {
         expect(queued.text()).toContain('Ada Lovelace');
 
         // The current scores, because an Organiser is deciding what to change
-        // them to rather than looking them up somewhere else.
-        expect((queued.get('[data-testid="flag-score-9"]').element as HTMLInputElement).value).toBe('70');
-        expect((queued.get('[data-testid="flag-score-10"]').element as HTMLInputElement).value).toBe('85');
+        // them to rather than looking them up somewhere else, in every column
+        // a Player entered and none worked out from them.
+        const value = (testid: string) => (queued.get(`[data-testid="${testid}"]`).element as HTMLInputElement).value;
+
+        expect(value('score-input-9-kill-points')).toBe('70');
+        expect(value('score-input-9-secondary-objectives')).toBe('2');
+        expect(value('score-input-10-kill-points')).toBe('85');
+        expect(value('score-input-10-secondary-objectives')).toBe('4.5');
+        expect(queued.find('[data-testid="score-input-9-match-points"]').exists()).toBe(false);
     });
 
     it('corrects the scores and closes the flag in one move', async () => {
         const fetch = stubApi({
             [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [flag()] } },
+            [`/api/events/${EVENT_SLUG}/score-types`]: { status: 200, body: SCORE_TYPES },
             [`/api/events/${EVENT_SLUG}/games/18/result`]: { status: 200, body: { data: {} } },
             [`/api/events/${EVENT_SLUG}/games/18/flag/resolve`]: { status: 200, body: { data: {} } },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
@@ -151,15 +171,18 @@ describe('the queue of flagged results', () => {
         const view = mountView();
         await flushPromises();
 
-        await view.get('[data-testid="flag-score-9"]').setValue('85');
-        await view.get('[data-testid="flag-score-10"]').setValue('70');
+        await view.get('[data-testid="score-input-9-kill-points"]').setValue('85');
+        await view.get('[data-testid="score-input-10-kill-points"]').setValue('70');
         await view.get('[data-testid="correct-flag-3"]').trigger('click');
         await flushPromises();
 
         const corrected = fetch.mock.calls.find(([url]) => String(url).endsWith('/games/18/result'))!;
         expect(corrected[1]?.method).toBe('PUT');
         expect(JSON.parse(corrected[1]?.body as string)).toEqual({
-            scores: { 9: { 'victory-points': 85 }, 10: { 'victory-points': 70 } },
+            scores: {
+                9: { 'kill-points': 85, 'secondary-objectives': 2 },
+                10: { 'kill-points': 70, 'secondary-objectives': 4.5 },
+            },
         });
 
         // Correcting is the resolution: an Organiser who has fixed the score
@@ -171,6 +194,7 @@ describe('the queue of flagged results', () => {
     it('clears a flag without touching the scores, for a result that turned out to be right', async () => {
         const fetch = stubApi({
             [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [flag()] } },
+            [`/api/events/${EVENT_SLUG}/score-types`]: { status: 200, body: SCORE_TYPES },
             [`/api/events/${EVENT_SLUG}/games/18/flag/resolve`]: { status: 200, body: { data: {} } },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
         });
@@ -199,7 +223,7 @@ describe('the queue of flagged results', () => {
 
             void init;
 
-            const body = path.endsWith('/flags') ? { data: open } : eventBody();
+            const body = path.endsWith('/flags') ? { data: open } : path.endsWith('/score-types') ? SCORE_TYPES : eventBody();
 
             return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
         }));

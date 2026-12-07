@@ -8,6 +8,8 @@ paths:
 ## A Game result is claimed once, by conditional update
 First submission wins. StoreGameResultController claims the Game with `Game::whereKey(...)->whereNull('submitted_at')->update(...)` and 409s when zero rows change — that conditional update is the entire race guard, so never replace it with a read-then-write or a `$game->update()`. There is deliberately no self-correction path: a wrong score is fixed by flagging it for an Organiser, not by resubmitting.
 
+A Result is whole or absent (see `CONTEXT.md`). `GameResultRequest::after()` refuses a submission, a Correction or a Bye entry unless every Attendee in the Game has a value for **every submitted Score Type**, each missing one keyed `scores.{attendeeId}.{slug}` (`Enter {name} for every team.`). That is also what keeps `StoreGameScores` from deriving Match Points from a score that is not there, so do not relax it to "at least one".
+
 ## Self-service endpoints address the current user, never a {user} id
 An unclaimed User refuses route binding (see the app rule), so a route like `attendees/{attendee}/members/{member}/faction` 404s for exactly the people who most need it — Players who entered on an Invite and have not set a password.
 

@@ -8,12 +8,13 @@ import { fetchEvent } from '@/api/events';
 import { fetchFlags } from '@/api/flags';
 import { keys } from '@/api/keys';
 import { fetchRound, fetchRounds, type Pairing } from '@/api/rounds';
-import { correctGameResult } from '@/api/results';
+import { correctGameResult, type Scores } from '@/api/results';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import AppLinkRow from '@/components/AppLinkRow.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import PublishEventCard from '@/components/PublishEventCard.vue';
+import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
 import { useEventPulse } from '@/composables/useEventPulse';
 
 const props = defineProps<{ eventSlug: string }>();
@@ -124,8 +125,11 @@ function title(round: { number: number; name: string | null }): string {
   return round.name ?? `Round ${round.number}`;
 }
 
-/** Victory points for a Bye, which has no opponent to agree them with. */
-const byeScores = ref<Record<number, string>>({});
+/**
+ * A Bye's scores as entered, keyed by Game: null until every column holds a
+ * number. A Bye has no opponent to agree them with, so an Organiser enters them.
+ */
+const byeScores = ref<Record<number, Scores | null>>({});
 const scoringBye = ref<number | null>(null);
 
 /**
@@ -138,9 +142,9 @@ const scoringBye = ref<number | null>(null);
 const savedByes = ref<number[]>([]);
 
 async function scoreBye(pairing: Pairing): Promise<void> {
-  const attendee = pairing.attendees[0];
+  const scores = byeScores.value[pairing.id];
 
-  if (attendee === undefined) {
+  if (scores === null || scores === undefined) {
     return;
   }
 
@@ -149,15 +153,13 @@ async function scoreBye(pairing: Pairing): Promise<void> {
   savedByes.value = savedByes.value.filter((id) => id !== pairing.id);
 
   try {
-    await correctGameResult(client, props.eventSlug, pairing.id, {
-      [attendee.id]: { 'victory-points': Number(byeScores.value[pairing.id] ?? 0) },
-    });
+    await correctGameResult(client, props.eventSlug, pairing.id, scores);
 
     await queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) });
     await queryClient.invalidateQueries({ queryKey: keys.standings(props.eventSlug) });
     savedByes.value = [...savedByes.value, pairing.id];
   } catch (caught) {
-    problem.value = caught instanceof ApiError ? caught.message : 'Those points could not be saved.';
+    problem.value = caught instanceof ApiError ? caught.message : 'Those scores could not be saved.';
   } finally {
     scoringBye.value = null;
   }
@@ -238,8 +240,8 @@ const byes = computed(() => (liveDetail.value?.games ?? []).filter((game) => gam
         />
       </ul>
 
-      <!-- A Bye has nobody to agree a result with, so its Victory Points are
-           entered here. The win itself was awarded when the Round was paired. -->
+      <!-- A Bye has nobody to agree a result with, so its scores are entered
+           here. The win itself was awarded when the Round was paired. -->
       <section
         v-for="bye in byes"
         :key="bye.id"
@@ -250,26 +252,23 @@ const byes = computed(() => (liveDetail.value?.games ?? []).filter((game) => gam
           Bye · {{ bye.attendees[0]?.name }}
         </h2>
         <p class="text-sm text-muted-foreground-1">
-          Counted as a win already. Enter the victory points they are credited with.
+          Counted as a win already. Enter the scores they are credited with.
         </p>
 
-        <div class="flex items-center gap-3">
-          <input
-            v-model="byeScores[bye.id]"
-            type="number"
-            inputmode="numeric"
-            :data-testid="`bye-score-${bye.id}`"
-            class="w-24 shrink-0 rounded-lg border border-border bg-background-2 px-3 py-2.5 text-right text-lg tabular-nums text-foreground focus:border-primary focus:ring-1 focus:ring-primary focus:outline-hidden"
-          >
-          <AppButton
-            :data-testid="`save-bye-${bye.id}`"
-            :disabled="scoringBye === bye.id"
-            class="flex-1"
-            @click="scoreBye(bye)"
-          >
-            {{ scoringBye === bye.id ? 'Saving…' : 'Save points' }}
-          </AppButton>
-        </div>
+        <ResultScoreInputs
+          v-model="byeScores[bye.id]"
+          :score-types="liveDetail?.score_types ?? []"
+          :attendees="bye.attendees"
+        />
+
+        <AppButton
+          :data-testid="`save-bye-${bye.id}`"
+          :disabled="scoringBye === bye.id || !byeScores[bye.id]"
+          block
+          @click="scoreBye(bye)"
+        >
+          {{ scoringBye === bye.id ? 'Saving…' : 'Save scores' }}
+        </AppButton>
 
         <p
           v-if="savedByes.includes(bye.id)"

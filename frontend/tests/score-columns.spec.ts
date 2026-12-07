@@ -4,7 +4,7 @@ import { columnLabel, listedColumns, tableLabel } from '@/api/rounds';
 import { columnsOf, type Standing } from '@/api/standings';
 
 function column(slug: string, name: string, isPrimary = false, abbreviation = '') {
-    return { slug, name, abbreviation, is_primary: isPrimary };
+    return { slug, name, abbreviation, is_primary: isPrimary, is_derived: slug === 'match-points' };
 }
 
 describe('a score column heading', () => {

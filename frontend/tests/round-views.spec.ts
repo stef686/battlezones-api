@@ -9,6 +9,7 @@ import { createApiClient } from '@/api';
 import { keys } from '@/api/keys';
 import { InMemoryTokenStorage } from '@/api/token-storage';
 import { useEventPulse } from '@/composables/useEventPulse';
+import { useSessionStore } from '@/stores/session';
 import { createAppRouter } from '@/router';
 import MyGameView from '@/views/MyGameView.vue';
 import RoundsView from '@/views/RoundsView.vue';
@@ -98,6 +99,11 @@ const PULSE = {
 };
 
 const NOT_FOUND = { status: 404, body: { message: 'Not Found.' } };
+
+/** What a Game is scored on, where the test is about something else. */
+const VICTORY_POINTS_ONLY = [
+    { slug: 'victory-points', name: 'Victory Points', abbreviation: 'VP', is_primary: true, is_derived: false },
+];
 
 function stubApi(routes: Record<string, { status: number; body?: unknown }>) {
     const fetch = vi.fn((url: string, init?: RequestInit) => {
@@ -632,6 +638,7 @@ describe('a Player with the bye', () => {
                         table_number: null,
                         is_bye: true,
                         round: { id: 4, number: 2, name: 'Round 2' },
+                        score_types: VICTORY_POINTS_ONLY,
                         result: { submitted_at: null, edited_at: null, is_flagged: false },
                         attendees: [{ id: 9, name: 'Odd One Out', members: [], scores: {} }],
                     },
@@ -671,6 +678,7 @@ describe('a Player looking up what they will face', () => {
                         table_number: 5,
                         is_bye: false,
                         round: { id: 4, number: 2, name: 'Round 2' },
+                        score_types: VICTORY_POINTS_ONLY,
                         result: { submitted_at: null, edited_at: null, is_flagged: false },
                         attendees: [
                             { id: 9, name: 'Mine', members: [], scores: {} },
@@ -699,6 +707,7 @@ describe('an organiser playing before the event is under way', () => {
                 table_number: 5,
                 is_bye: false,
                 round: { id: 4, number: 1, name: 'Round 1' },
+                score_types: VICTORY_POINTS_ONLY,
                 result: { submitted_at: null, edited_at: null, is_flagged: false },
                 attendees: [
                     { id: 9, name: 'Mine', members: [], scores: {} },
@@ -734,6 +743,61 @@ describe('an organiser playing before the event is under way', () => {
     });
 });
 
+describe('a Player entering their result', () => {
+    const KILL_POINTS_GAME = {
+        data: {
+            id: 18,
+            table_number: 5,
+            is_bye: false,
+            round: { id: 4, number: 2, name: 'Round 2' },
+            score_types: [
+                { slug: 'kill-points', name: 'Kill Points', abbreviation: 'KP', is_primary: true, is_derived: false },
+                { slug: 'match-points', name: 'Match Points', abbreviation: 'MP', is_primary: false, is_derived: true },
+                { slug: 'secondary-objectives', name: 'Secondary Objectives', abbreviation: 'SO', is_primary: false, is_derived: false },
+            ],
+            result: { submitted_at: null, edited_at: null, is_flagged: false },
+            attendees: [
+                { id: 9, name: 'Mine', members: [], scores: {} },
+                { id: 10, name: 'Theirs', members: [], scores: {} },
+            ],
+        },
+    };
+
+    it('enters every column the Event is scored on, whatever it is called, and nothing worked out from them', async () => {
+        useSessionStore().viewer = { id: 12, public_name: 'Ada Lovelace', email: 'ada@example.com', is_claimed: true, email_verified: true, unread_notifications_count: 0 };
+
+        const fetch = stubApi({
+            [`/api/events/${EVENT_SLUG}/my-game`]: { status: 200, body: KILL_POINTS_GAME },
+            [`/api/events/${EVENT_SLUG}/games/18/result`]: { status: 201, body: { data: { ...KILL_POINTS_GAME.data, result: { submitted_at: '2026-09-12T14:05:00Z', submitted_by: { id: 12, name: 'Ada Lovelace' }, edited_at: null, is_flagged: false } } } },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView(MyGameView);
+        await flushPromises();
+
+        expect(view.find('[data-testid="score-input-9-match-points"]').exists()).toBe(false);
+
+        // Half a result is not one, so there is nothing to send until it is whole.
+        await view.get('[data-testid="score-input-9-kill-points"]').setValue('12');
+        await view.get('[data-testid="score-input-9-secondary-objectives"]').setValue('1');
+        await view.get('[data-testid="score-input-10-kill-points"]').setValue('8');
+        expect(view.get('[data-testid="submit-result"]').attributes('disabled')).toBeDefined();
+
+        await view.get('[data-testid="score-input-10-secondary-objectives"]').setValue('5');
+        await view.get('form').trigger('submit');
+        await flushPromises();
+
+        const submitted = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/games/18/result') && init?.method === 'POST')!;
+        expect(JSON.parse(submitted[1]?.body as string)).toEqual({
+            scores: {
+                9: { 'kill-points': 12, 'secondary-objectives': 1 },
+                10: { 'kill-points': 8, 'secondary-objectives': 5 },
+            },
+        });
+    });
+});
+
 describe('a Player who disagrees with the result', () => {
     function submittedGame(overrides: Record<string, unknown> = {}) {
         return {
@@ -742,6 +806,7 @@ describe('a Player who disagrees with the result', () => {
                 table_number: 5,
                 is_bye: false,
                 round: { id: 4, number: 2, name: 'Round 2' },
+                score_types: VICTORY_POINTS_ONLY,
                 result: { submitted_at: '2026-09-12T14:05:00Z', edited_at: null, is_flagged: false, ...overrides },
                 attendees: [
                     { id: 9, name: 'Mine', members: [], scores: { 'victory-points': 70 } },
