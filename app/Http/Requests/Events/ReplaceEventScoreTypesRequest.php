@@ -4,7 +4,6 @@ namespace App\Http\Requests\Events;
 
 use App\Http\Requests\Events\Concerns\ValidatesScoreTypeSet;
 use App\Models\Event;
-use App\Models\EventScoreType;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -34,11 +33,6 @@ use Knuckles\Scribe\Attributes\BodyParam;
 class ReplaceEventScoreTypesRequest extends FormRequest
 {
     use ValidatesScoreTypeSet;
-
-    /**
-     * Said once Results are in, before what was refused.
-     */
-    public const SUBMITTED_COLUMNS_FIXED = 'Results are in, so the columns Players enter are fixed.';
 
     public function authorize(): bool
     {
@@ -72,7 +66,6 @@ class ReplaceEventScoreTypesRequest extends FormRequest
             fn (Validator $validator) => $this->validateOneLeader($validator),
             fn (Validator $validator) => $this->validateDerivedPoints($validator),
             fn (Validator $validator) => $this->validateNothingScoredIsDropped($validator),
-            fn (Validator $validator) => $this->validateSubmittedColumnsAreFixed($validator),
         ];
     }
 
@@ -116,52 +109,6 @@ class ReplaceEventScoreTypesRequest extends FormRequest
                 'score_types',
                 'Games have already been scored on '.$scored->implode(', ').', so it cannot be removed.',
             );
-        }
-    }
-
-    /**
-     * Once any Game has a Result, the columns Players enter are fixed.
-     *
-     * A Result carries a value for every submitted Score Type, for every
-     * Attendee. Adding one would leave every earlier Result without it, so none
-     * could be corrected without inventing a value; removing one, or switching
-     * a column between entered and worked out, changes what a Result is under
-     * the Results already in. Everything else stays editable.
-     */
-    private function validateSubmittedColumnsAreFixed(Validator $validator): void
-    {
-        if ($validator->errors()->isNotEmpty() || ! $this->event()->hasResults()) {
-            return;
-        }
-
-        $existing = $this->event()->scoreTypes()->get()->keyBy('id');
-        $kept = [];
-
-        foreach ($this->scoreTypes() as $index => $row) {
-            $derived = filter_var($row['is_derived'] ?? false, FILTER_VALIDATE_BOOLEAN);
-            $scoreType = isset($row['id']) ? $existing->get((int) $row['id']) : null;
-
-            if ($scoreType === null) {
-                if (! $derived) {
-                    $validator->errors()->add("score_types.{$index}.is_derived", self::SUBMITTED_COLUMNS_FIXED." {$row['name']} cannot be added.");
-                }
-
-                continue;
-            }
-
-            $kept[] = $scoreType->getKey();
-
-            if ($scoreType->is_derived !== $derived) {
-                $validator->errors()->add("score_types.{$index}.is_derived", self::SUBMITTED_COLUMNS_FIXED." {$scoreType->name} cannot be switched between entered and worked out.");
-            }
-        }
-
-        $removed = $existing
-            ->reject(fn (EventScoreType $scoreType): bool => $scoreType->is_derived || in_array($scoreType->getKey(), $kept, true))
-            ->pluck('name');
-
-        if ($removed->isNotEmpty()) {
-            $validator->errors()->add('score_types', self::SUBMITTED_COLUMNS_FIXED.' '.$removed->implode(', ').' cannot be removed.');
         }
     }
 }

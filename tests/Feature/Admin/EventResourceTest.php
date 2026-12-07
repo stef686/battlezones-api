@@ -703,3 +703,34 @@ test('can delete a document via relation manager', function () {
 
     assertDatabaseMissing(EventDocument::class, ['id' => $document->id]);
 });
+
+test('once results are in, an admin cannot add, remove or switch a column players enter', function () {
+    [$event] = submittedGame();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->sole();
+    $matchPoints = EventScoreType::factory()->matchPoints()->for($event)->create();
+
+    Livewire::test(ScoreTypesRelationManager::class, [
+        'ownerRecord' => $event,
+        'pageClass' => EditEvent::class,
+    ])
+        ->assertActionHidden(TestAction::make(CreateAction::class)->table())
+        ->assertActionHidden(TestAction::make(DeleteAction::class)->table($victoryPoints))
+        ->assertActionVisible(TestAction::make(DeleteAction::class)->table($matchPoints))
+        ->assertActionHidden(TestAction::make(DeleteBulkAction::class)->table()->bulk())
+        ->mountAction(TestAction::make(EditAction::class)->table($victoryPoints))
+        ->assertFormFieldDisabled('is_derived', 'mountedActionSchema0');
+});
+
+test('before any result, an admin can still add, remove and switch columns', function () {
+    $event = Event::factory()->create();
+    $scoreType = EventScoreType::factory()->for($event)->create();
+
+    Livewire::test(ScoreTypesRelationManager::class, [
+        'ownerRecord' => $event,
+        'pageClass' => EditEvent::class,
+    ])
+        ->assertActionVisible(TestAction::make(CreateAction::class)->table())
+        ->assertActionVisible(TestAction::make(DeleteAction::class)->table($scoreType))
+        ->mountAction(TestAction::make(EditAction::class)->table($scoreType))
+        ->assertFormFieldEnabled('is_derived', 'mountedActionSchema0');
+});
