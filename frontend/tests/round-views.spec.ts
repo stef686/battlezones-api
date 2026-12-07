@@ -270,6 +270,39 @@ describe('the round detail', () => {
         expect(view.get('[data-testid="pairing-21"]').find('[data-testid="pairing-bye"]').exists()).toBe(false);
     });
 
+    it('lists every bye after the tables when a round holds more than one', async () => {
+        const twoByes = {
+            data: {
+                ...ROUND.data,
+                games: [
+                    ...ROUND.data.games,
+                    {
+                        id: 22,
+                        table_number: null,
+                        is_bye: true,
+                        result: { submitted_at: null, is_flagged: false },
+                        attendees: [{ id: 14, name: 'Left Standing', is_winner: true, members: [], scores: {} }],
+                    },
+                ],
+            },
+        };
+
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: twoByes },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        const tables = view.findAll('[data-testid="pairing-table"]').map((node) => node.text());
+        expect(tables).toEqual(['Table 1', 'Table 5', 'Bye', 'Bye']);
+
+        expect(view.get('[data-testid="pairing-21"]').text()).toContain('Odd One Out');
+        expect(view.get('[data-testid="pairing-22"]').text()).toContain('Left Standing');
+    });
+
     it('says nothing about a rematch to a reader the API did not tell', async () => {
         stubApi({
             [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: ROUND },

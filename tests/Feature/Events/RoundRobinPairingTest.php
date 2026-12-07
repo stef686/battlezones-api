@@ -1,7 +1,9 @@
 <?php
 
+use App\Actions\Events\DropAttendee;
 use App\Actions\Events\GenerateRoundPairings;
 use App\Actions\Events\StoreGameScores;
+use App\Actions\Events\UndropAttendee;
 use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
 use App\Exceptions\CannotGeneratePairings;
@@ -9,6 +11,7 @@ use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\Game;
 use App\Models\Round;
+use App\Services\RoundRobinSchedule;
 
 /**
  * A Round Robin Event ranked on Match Points, then Victory Points.
@@ -221,4 +224,131 @@ test('a swiss event says the round count it was given', function () {
     $this->actingAs(organiserOf($event))
         ->getJson(route('events.show', ['event' => $event->slug]))
         ->assertJsonPath('data.round_count', 4);
+});
+
+/**
+ * The Attendee ids the schedule meets in Round $number, each pair sorted,
+ * from the whole field in id order: what that Round would be with no Drops.
+ *
+ * @return list<array{int, int}>
+ */
+function scheduledPairs(Event $event, int $number): array
+{
+    $schedule = new RoundRobinSchedule($event->attendees()->orderBy('id')->pluck('id')->all());
+
+    return array_map(function (array $pair): array {
+        sort($pair);
+
+        return $pair;
+    }, $schedule->round($number)['pairs']);
+}
+
+/**
+ * The Attendee ids given a Bye in this Round.
+ *
+ * @return list<int>
+ */
+function byesIn(Round $round): array
+{
+    return $round->games()->where('is_bye', true)->with('attendees')->get()
+        ->map(fn (Game $game): int => $game->attendees->sole()->id)
+        ->sort()->values()->all();
+}
+
+test('a dropped attendee\'s scheduled opponent gets a bye, its match points awarded', function () {
+    $event = roundRobinEvent(4);
+    playSchedule($event, 1);
+
+    [$dropped, $stranded] = scheduledPairs($event, 2)[0];
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($dropped));
+
+    $round = generatePairings($event);
+
+    expect(byesIn($round))->toBe([$stranded])
+        ->and(collect(pairingsOf($round))->flatten())->not->toContain($dropped)
+        ->and(pairingsOf($round))->toContain(scheduledPairs($event, 2)[1]);
+
+    $bye = $round->games()->where('is_bye', true)->sole();
+    $matchPoints = $event->scoreTypes()->where('slug', 'match-points')->sole();
+
+    expect($bye->scores()->where('event_score_type_id', $matchPoints->id)->value('value'))->toEqual(3);
+});
+
+test('a drop leaves the games already played and their scores as they were', function () {
+    $event = roundRobinEvent(4);
+    [$roundOne] = playSchedule($event, 1);
+
+    $dropped = scheduledPairs($event, 2)[0][0];
+    $before = $roundOne->games()->with('scores')->get()->toArray();
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($dropped));
+    generatePairings($event);
+
+    expect($roundOne->games()->with('scores')->get()->toArray())->toBe($before);
+});
+
+test('in an odd field a round holds the scheduled bye and one for each stranded opponent', function () {
+    $event = roundRobinEvent(5);
+    playSchedule($event, 1);
+
+    $schedule = new RoundRobinSchedule($event->attendees()->orderBy('id')->pluck('id')->all());
+    ['pairs' => [[$dropped, $stranded]], 'byes' => [$sittingOut]] = $schedule->round(2);
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($dropped));
+
+    $round = generatePairings($event);
+
+    expect(byesIn($round))->toBe(collect([$stranded, $sittingOut])->sort()->values()->all())
+        ->and($round->games()->where('is_bye', false)->count())->toBe(1);
+});
+
+test('a bye the schedule gave a dropped attendee goes to nobody', function () {
+    $event = roundRobinEvent(5);
+    playSchedule($event, 1);
+
+    $schedule = new RoundRobinSchedule($event->attendees()->orderBy('id')->pluck('id')->all());
+    ['byes' => [$sittingOut]] = $schedule->round(2);
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($sittingOut));
+
+    $round = generatePairings($event);
+
+    expect(byesIn($round))->toBe([])
+        ->and(pairingsOf($round))->toBe(scheduledPairs($event, 2));
+});
+
+test('an attendee whose drop is reversed meets its scheduled opponents again from the next round', function () {
+    $event = roundRobinEvent(4);
+    playSchedule($event, 1);
+
+    $dropped = EventAttendee::findOrFail(scheduledPairs($event, 2)[0][0]);
+    app(DropAttendee::class)->execute($dropped);
+    playOut(generatePairings($event));
+
+    app(UndropAttendee::class)->execute($dropped);
+
+    $round = generatePairings($event);
+
+    expect(byesIn($round))->toBe([])
+        ->and(pairingsOf($round))->toBe(scheduledPairs($event, 3));
+});
+
+test('pairing a draft round again follows a drop and its reversal made since it was drafted', function () {
+    $event = roundRobinEvent(4);
+    playSchedule($event, 1);
+    $draft = generatePairings($event);
+
+    [$droppedId, $stranded] = scheduledPairs($event, 2)[0];
+    $dropped = EventAttendee::findOrFail($droppedId);
+
+    app(DropAttendee::class)->execute($dropped);
+    $draft = app(GenerateRoundPairings::class)->regenerate($draft);
+
+    expect(byesIn($draft))->toBe([$stranded]);
+
+    app(UndropAttendee::class)->execute($dropped);
+    $draft = app(GenerateRoundPairings::class)->regenerate($draft);
+
+    expect(byesIn($draft))->toBe([])
+        ->and(pairingsOf($draft))->toBe(scheduledPairs($event, 2));
 });
