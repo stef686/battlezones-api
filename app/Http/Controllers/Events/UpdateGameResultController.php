@@ -37,6 +37,7 @@ class UpdateGameResultController extends Controller
             'edited_at' => null,
             'edited_by' => null,
             'is_flagged' => false,
+            'flag' => null,
         ],
         'attendees' => [[
             'id' => 9,
@@ -62,7 +63,7 @@ class UpdateGameResultController extends Controller
 
         ResultEdited::dispatch($game->refresh(), $request->user());
 
-        $game->load(['round.event.scoreTypes', 'attendees.memberships.user', 'attendees.memberships.faction', 'scores.scoreType', 'submittedBy', 'editedBy', 'openResultFlag']);
+        $game->load(GameDetailResource::RELATIONS);
 
         return GameDetailResource::make($game);
     }

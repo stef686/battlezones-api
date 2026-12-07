@@ -51,12 +51,15 @@ const { data: game, isPending, error } = useQuery({
 
 
 /**
- * Whether to offer this reader the Result screen: an Organiser, on a Game the
- * API would take a first Result for. Correcting one from there is #252.
+ * Whether to offer this reader the Result screen: an Organiser, on a Game
+ * whose Result they can correct (any Round, any time) or whose first Result
+ * the API would take now.
  */
+const hasResult = computed(() => game.value?.result.submitted_at != null);
+
 const mayEnterResult = computed(() => event.value?.viewer?.permissions.organise === true
   && game.value !== undefined
-  && acceptsFirstResult(game.value, event.value?.status));
+  && (hasResult.value || acceptsFirstResult(game.value, event.value?.status)));
 
 // A Game in a Draft Round and one that does not exist both answer 404 here.
 const missing = computed(() => error.value instanceof ApiError && error.value.kind === 'not_found');
@@ -160,7 +163,7 @@ function isRevealed(member: GameMember): boolean {
               class="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground-1 hover:bg-surface hover:text-foreground focus:bg-surface focus:text-foreground focus:outline-hidden"
             >
               <Pencil class="size-4 shrink-0" />
-              <span class="sr-only">Enter the result</span>
+              <span class="sr-only">{{ hasResult ? 'Correct the result' : 'Enter the result' }}</span>
             </RouterLink>
           </div>
         </header>

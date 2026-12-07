@@ -108,7 +108,7 @@ class StoreGameResultController extends Controller
      */
     private function gameResponse(Game $game, int $status, ?string $message = null): JsonResponse
     {
-        $game->load(['round.event.scoreTypes', 'attendees.memberships.user', 'attendees.memberships.faction', 'scores.scoreType', 'submittedBy', 'editedBy', 'openResultFlag']);
+        $game->load(GameDetailResource::RELATIONS);
 
         $resource = GameDetailResource::make($game);
 

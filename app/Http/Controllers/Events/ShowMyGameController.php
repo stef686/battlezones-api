@@ -57,7 +57,7 @@ class ShowMyGameController extends Controller
             return response()->json(['data' => null]);
         }
 
-        $game->load(['round.event.scoreTypes', 'attendees.memberships.user', 'attendees.memberships.faction', 'scores.scoreType', 'submittedBy', 'editedBy', 'openResultFlag']);
+        $game->load(GameDetailResource::RELATIONS);
 
         return GameDetailResource::make($game);
     }

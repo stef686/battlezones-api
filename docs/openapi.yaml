@@ -2465,7 +2465,7 @@ paths:
     get:
       summary: 'Show Event Game'
       operationId: showEventGame
-      description: 'Game detail with full score breakdown and army lists. Before the Event is Active or Completed, only its Organisers can read its Games; anyone else gets a 404. Games in a Draft round are visible to Organisers only.'
+      description: "Game detail with full score breakdown and army lists. Before the Event is Active or Completed, only its Organisers can read its Games; anyone else gets a 404. Games in a Draft round are visible to Organisers only. An Organiser is also sent `result.flag`, the open flag's reason, who raised it and when, or null; nobody else gets the key."
       parameters: []
       responses:
         200:
@@ -2530,6 +2530,20 @@ paths:
                             nullable: true
                           is_flagged:
                             type: boolean
+                          flag:
+                            type: object
+                            properties:
+                              reason:
+                                type: string
+                              flagged_by:
+                                type: object
+                                properties:
+                                  id:
+                                    type: integer
+                                  name:
+                                    type: string
+                              flagged_at:
+                                type: string
                       attendees:
                         type: array
                         items:
@@ -5486,6 +5500,9 @@ paths:
                             nullable: true
                           is_flagged:
                             type: boolean
+                          flag:
+                            type: string
+                            nullable: true
                       attendees:
                         type: array
                         items:

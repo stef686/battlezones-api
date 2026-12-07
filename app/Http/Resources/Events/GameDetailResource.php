@@ -19,6 +19,20 @@ class GameDetailResource extends JsonResource
     use SerialisesScoreTypes;
 
     /**
+     * What a Game must have loaded to be drawn without a query per row, for
+     * every endpoint that answers with one.
+     */
+    public const RELATIONS = [
+        'round.event.scoreTypes',
+        'attendees.memberships.user',
+        'attendees.memberships.faction',
+        'scores.scoreType',
+        'submittedBy',
+        'editedBy',
+        'openResultFlag.flaggedBy',
+    ];
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
@@ -58,6 +72,19 @@ class GameDetailResource extends JsonResource
                     'name' => $this->editedBy->name,
                 ]),
                 'is_flagged' => $this->openResultFlag !== null,
+                // What a flag says is between its Player and the Organisers:
+                // My game answers in this shape too, and its Players read it.
+                'flag' => $this->when(
+                    $this->round->event->isOrganisedBy($request->user('sanctum')),
+                    fn (): ?array => $this->openResultFlag === null ? null : [
+                        'reason' => $this->openResultFlag->reason,
+                        'flagged_by' => [
+                            'id' => $this->openResultFlag->flaggedBy->id,
+                            'name' => $this->openResultFlag->flaggedBy->name,
+                        ],
+                        'flagged_at' => $this->openResultFlag->created_at?->toIso8601String(),
+                    ],
+                ),
             ],
             'attendees' => $this->attendees->map(fn (EventAttendee $attendee): array => [
                 'id' => $attendee->id,

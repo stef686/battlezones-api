@@ -209,8 +209,10 @@ describe('submitting a game\'s first result', () => {
         // advice to flag it is not what they are told.
         expect(view.get('[data-testid="game-result-problem"]').text()).toContain('entered this result first');
         expect(view.get('[data-testid="game-result-problem"]').text()).not.toContain('Flag');
-        expect(view.get('[data-testid="game-result-current"]').text()).toContain('80');
-        expect(view.find('[data-testid="game-result-form"]').exists()).toBe(false);
+        // The Result that stands is what the screen now corrects from.
+        expect((view.get('[data-testid="score-input-10-victory-points"]').element as HTMLInputElement).value).toBe('80');
+        expect(view.find('[data-testid="submit-result"]').exists()).toBe(false);
+        expect(view.find('[data-testid="save-correction"]').exists()).toBe(true);
         expect(router.currentRoute.value.name).toBe('game-result');
     });
 });
@@ -238,5 +240,101 @@ describe('a game that takes no result yet', () => {
         const view = await mountView();
 
         expect(view.get('[data-testid="game-result-error"]').text()).toBe('That could not be loaded.');
+    });
+});
+
+describe('correcting a game\'s result', () => {
+    const SUBMITTED = { submitted_at: '2026-09-12T14:05:00Z', submitted_by: { id: 30, name: 'Alan Turing' }, edited_at: null, edited_by: null, is_flagged: false, flag: null };
+    const FLAG = { reason: 'The scores went in the wrong way round.', flagged_by: { id: 31, name: 'Grace Hopper' }, flagged_at: '2026-09-12T14:20:00Z' };
+    const STORED = { 9: { 'match-points': '3.00', 'victory-points': '85.00' }, 10: { 'match-points': '0.00', 'victory-points': '70.00' } };
+
+    function scored(result: Record<string, unknown> = SUBMITTED) {
+        return { status: 200, body: gameBody(result, STORED) };
+    }
+
+    function stubScored(result: Record<string, unknown> = SUBMITTED, overrides: Record<string, { status: number; body?: unknown }> = {}) {
+        return stubApi({
+            ...overrides,
+            [`/api/events/${EVENT_SLUG}/games/18`]: scored(result),
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: { data: { current_round: null, rounds: null, standings: null, polls: null } } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true) },
+        });
+    }
+
+    it('starts from the stored scores, offering none worked out from them', async () => {
+        stubScored();
+
+        const view = await mountView();
+
+        expect((view.get('[data-testid="score-input-9-victory-points"]').element as HTMLInputElement).value).toBe('85');
+        expect((view.get('[data-testid="score-input-10-victory-points"]').element as HTMLInputElement).value).toBe('70');
+        expect(view.find('[data-testid="score-input-9-match-points"]').exists()).toBe(false);
+        expect(view.get('[data-testid="save-correction"]').text()).toContain('Save correction');
+    });
+
+    it('saves a correction rather than a submission, and returns to the game', async () => {
+        const fetch = stubScored(SUBMITTED, {
+            [`PUT /api/events/${EVENT_SLUG}/games/18/result`]: scored({ ...SUBMITTED, edited_at: '2026-09-12T15:00:00Z', edited_by: { id: 12, name: 'Ada Lovelace' } }),
+        });
+
+        const view = await mountView();
+
+        await view.get('[data-testid="score-input-10-victory-points"]').setValue('90');
+        await view.get('form').trigger('submit');
+        await flushPromises();
+
+        const sent = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/games/18/result') && init?.method === 'PUT');
+        expect(sent).toBeDefined();
+        expect(JSON.parse(sent![1]?.body as string)).toEqual({ scores: { 9: { 'victory-points': 85 }, 10: { 'victory-points': 90 } } });
+        expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('game'));
+    });
+
+    it('shows an open flag above the inputs: why, by whom and when', async () => {
+        stubScored({ ...SUBMITTED, is_flagged: true, flag: FLAG });
+
+        const view = await mountView();
+
+        const panel = view.get('[data-testid="open-flag"]');
+        expect(panel.text()).toContain('The scores went in the wrong way round.');
+        expect(panel.text()).toContain('Grace Hopper');
+        expect(panel.get('time').attributes('datetime')).toBe('2026-09-12T14:20:00Z');
+    });
+
+    it('shows no flag panel when nothing is flagged', async () => {
+        stubScored();
+
+        const view = await mountView();
+
+        expect(view.find('[data-testid="open-flag"]').exists()).toBe(false);
+        expect(view.find('[data-testid="close-flag"]').exists()).toBe(false);
+    });
+
+    it('closes the flag without sending any scores', async () => {
+        const fetch = stubScored({ ...SUBMITTED, is_flagged: true, flag: FLAG }, {
+            [`POST /api/events/${EVENT_SLUG}/games/18/flag/resolve`]: { status: 200, body: { data: { id: 5, game_id: 18, reason: FLAG.reason, flagged_at: FLAG.flagged_at, flagged_by: FLAG.flagged_by } } },
+        });
+
+        const view = await mountView();
+
+        await view.get('[data-testid="close-flag"]').trigger('click');
+        await flushPromises();
+
+        expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/flag/resolve') && init?.method === 'POST')).toBe(true);
+        expect(fetch.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
+        expect(view.get('[data-testid="flag-closed"]').text()).toContain('closed');
+    });
+
+    it('leaves the flag open when a correction is saved', async () => {
+        const fetch = stubScored({ ...SUBMITTED, is_flagged: true, flag: FLAG }, {
+            [`PUT /api/events/${EVENT_SLUG}/games/18/result`]: scored({ ...SUBMITTED, is_flagged: true, flag: FLAG }),
+        });
+
+        const view = await mountView();
+
+        await view.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/flag/resolve'))).toBe(false);
     });
 });

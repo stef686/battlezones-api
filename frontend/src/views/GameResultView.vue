@@ -6,6 +6,11 @@
  * submit it: the first submission wins, whoever makes it, so an Organiser
  * entering a Result for a table that never reported closes the Game to a
  * later Player submission rather than being overwritten by one.
+ *
+ * A Game with a Result is corrected here, from the stored scores. An open
+ * flag on it is shown above them with its own Close flag: correcting does
+ * not close a flag, and closing one needs no correction, so the two stay
+ * separate actions, as the API keeps them.
  */
 import { ChevronLeft } from 'lucide-vue-next';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
@@ -16,13 +21,14 @@ import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import { fetchEvent } from '@/api/events';
 import { keys } from '@/api/keys';
-import { acceptsFirstResult, conflictingGame, fetchGame, submitResult, type Game, type Scores } from '@/api/results';
+import { resolveFlag } from '@/api/flags';
+import { acceptsFirstResult, conflictingGame, correctGameResult, fetchGame, submitResult, type Game, type Scores } from '@/api/results';
 import { tableLabel } from '@/api/rounds';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
-import GameScoreTable from '@/components/GameScoreTable.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
+import { wallClockIn } from '@/lib/dates';
 import { useSessionStore } from '@/stores/session';
 
 const props = defineProps<{ eventSlug: string; gameId: string }>();
@@ -102,15 +108,81 @@ async function settle(stored: Game): Promise<void> {
 }
 
 /**
- * Somebody else submitted first. Their Result stands, so it is what the
- * screen shows, with the reason, rather than a form for a Result already in.
+ * Somebody else submitted first. Their Result stands, so the screen turns to
+ * correcting it, from their scores, with the reason said.
  */
 async function showStanding(stored: Game): Promise<void> {
   await settle(stored);
   problem.value = ORGANISER_CONFLICT;
 }
 
+/** The open flag, which the API sends an Organiser alone. */
+const flag = computed(() => game.value?.result.flag ?? null);
+
+/** When the flag was raised, as the hall's clock read it. */
+const flaggedAt = computed(() => {
+  const at = flag.value?.flagged_at ?? null;
+
+  return at === null ? null : wallClockIn(at, event.value?.timezone ?? 'UTC').slice(11);
+});
+
+const closingFlag = ref(false);
+const flagClosed = ref(false);
+
+async function closeFlag(): Promise<void> {
+  if (game.value === undefined || closingFlag.value) {
+    return;
+  }
+
+  closingFlag.value = true;
+  problem.value = null;
+
+  try {
+    await resolveFlag(client, props.eventSlug, game.value.id);
+    flagClosed.value = true;
+
+    await queryClient.invalidateQueries({ queryKey: keys.game(props.eventSlug, game.value.id) });
+    await queryClient.invalidateQueries({ queryKey: keys.flags(props.eventSlug) });
+    await queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) });
+  } catch (caught) {
+    problem.value = caught instanceof ApiError ? caught.message : 'The flag could not be closed.';
+  } finally {
+    closingFlag.value = false;
+  }
+}
+
+/**
+ * Save the corrected scores. An open flag stays open: an Organiser who has
+ * decided it closes it themselves.
+ */
+async function correct(): Promise<void> {
+  if (game.value === undefined || scores.value === null) {
+    return;
+  }
+
+  submitting.value = true;
+  problem.value = null;
+
+  try {
+    const corrected = await correctGameResult(client, props.eventSlug, game.value.id, scores.value);
+
+    await settle(corrected);
+    await queryClient.invalidateQueries({ queryKey: keys.flags(props.eventSlug) });
+    await router.push({ name: 'game', params: { eventSlug: props.eventSlug, gameId: corrected.id } });
+  } catch (caught) {
+    problem.value = caught instanceof ApiError ? caught.message : 'That could not be saved.';
+  } finally {
+    submitting.value = false;
+  }
+}
+
 async function submit(): Promise<void> {
+  if (hasResult.value) {
+    await correct();
+
+    return;
+  }
+
   if (game.value === undefined || scores.value === null || session.viewer === null) {
     return;
   }
@@ -179,7 +251,7 @@ async function submit(): Promise<void> {
       </RouterLink>
 
       <h1 class="text-xl font-semibold tracking-tight text-foreground">
-        {{ hasResult ? 'Result' : 'Enter the result' }}
+        {{ hasResult ? 'Correct the result' : 'Enter the result' }}
       </h1>
 
       <AppAlert
@@ -190,22 +262,38 @@ async function submit(): Promise<void> {
         {{ problem }}
       </AppAlert>
 
-      <!-- A Result already in is shown as it stands. Someone may have got
-           there first, which the alert above says. -->
-      <div
-        v-if="hasResult"
-        data-testid="game-result-current"
+      <!-- Above the inputs, because it is what the correction is deciding. -->
+      <section
+        v-if="hasResult && flag"
+        data-testid="open-flag"
+        class="flex flex-col gap-2 rounded-xl border border-card-line bg-card p-5 shadow-2xs"
       >
-        <GameScoreTable
-          :attendees="game.attendees"
-          :columns="game.score_types"
-        />
-      </div>
+        <h2 class="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+          Flagged by {{ flag.flagged_by.name }}
+          <template v-if="flag.flagged_at && flaggedAt">
+            at <time :datetime="flag.flagged_at">{{ flaggedAt }}</time>
+          </template>
+        </h2>
+        <p
+          class="text-sm"
+          :class="flag.reason ? 'text-foreground' : 'text-muted-foreground'"
+        >
+          {{ flag.reason || 'No reason was given.' }}
+        </p>
+      </section>
+
+      <AppAlert
+        v-if="flagClosed"
+        data-testid="flag-closed"
+        tone="success"
+      >
+        The flag is closed. The scores are as they were.
+      </AppAlert>
 
       <!-- An Organiser can read a Game before the API would take its
            Result; a form then could only fail, so the screen says why. -->
       <p
-        v-else-if="!accepting"
+        v-if="!hasResult && !accepting"
         data-testid="game-result-not-open"
         class="text-sm text-muted-foreground-1"
       >
@@ -219,13 +307,43 @@ async function submit(): Promise<void> {
         novalidate
         @submit.prevent="submit"
       >
+        <!-- Remounted when the Game gains a Result, so a correction starts
+             from the scores that stand rather than from what was typed. -->
         <ResultScoreInputs
+          :key="hasResult ? 'correct' : 'submit'"
           v-model="scores"
           :score-types="game.score_types"
           :attendees="game.attendees"
+          :seeded="hasResult"
         />
 
+        <div
+          v-if="hasResult"
+          class="flex gap-3"
+        >
+          <AppButton
+            type="submit"
+            data-testid="save-correction"
+            :disabled="submitting || scores === null"
+            class="flex-1"
+          >
+            {{ submitting ? 'Saving…' : 'Save correction' }}
+          </AppButton>
+
+          <AppButton
+            v-if="flag"
+            data-testid="close-flag"
+            variant="secondary"
+            :disabled="closingFlag"
+            class="flex-1"
+            @click="closeFlag"
+          >
+            {{ closingFlag ? 'Closing…' : 'Close flag' }}
+          </AppButton>
+        </div>
+
         <AppButton
+          v-else
           type="submit"
           data-testid="submit-result"
           :disabled="submitting || scores === null"

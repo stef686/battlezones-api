@@ -21,6 +21,13 @@ export interface GameAttendee extends ScoredAttendee {
     members: GameMember[];
 }
 
+/** What an open flag says, as an Organiser deciding it reads it. */
+export interface OpenFlag {
+    reason: string | null;
+    flagged_by: { id: number; name: string };
+    flagged_at: string | null;
+}
+
 export interface Game {
     id: number;
     table_number: number | null;
@@ -36,6 +43,11 @@ export interface Game {
         /** Who corrected it, since a correction is somebody else's change. */
         edited_by?: { id: number; name: string } | null;
         is_flagged: boolean;
+        /**
+         * The open flag, sent to an Organiser only: the API leaves the key out
+         * for everyone else, who are told only that there is one.
+         */
+        flag?: OpenFlag | null;
     };
     attendees: GameAttendee[];
 }
@@ -172,8 +184,9 @@ export function correctGameResult(
     eventSlug: string,
     gameId: number,
     scores: Scores,
-): Promise<unknown> {
-    return client.put(`/api/events/${eventSlug}/games/${gameId}/result`, { scores: scoresForRequest(scores) });
+): Promise<Game> {
+    return client.put<{ data: Game }>(`/api/events/${eventSlug}/games/${gameId}/result`, { scores: scoresForRequest(scores) })
+        .then((response) => response.data);
 }
 
 async function sendOnce(client: ApiClient, path: string, body: unknown): Promise<Game> {

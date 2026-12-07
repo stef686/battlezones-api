@@ -11,3 +11,6 @@ An Event can be scored on any number of columns; a listing of Games has room for
 Resources send `is_primary` per column already resolved, so exactly one column carries `true` however the Event was set up. Do not send the raw flag and leave the client to fall back — the SPA filters on it (`listedColumns` in `frontend/src/api/rounds.ts`) and a Round with none marked would list no scores at all.
 
 The one exception is `EventScoreTypeResource`, which the Event format screen edits against: it sends the raw `is_primary` on purpose, because the flag an Organiser toggles must be the flag stored. It also sends `is_scored` (from `withExists('scores')`) — whether any Game has been scored under the column, which is what a removal is refused on. See `docs/adr/0005-score-types-are-replaced-as-one-ordered-set.md`.
+
+## What a flag says is for Organisers; that there is one is for everybody
+`GameDetailResource` sends `result.is_flagged` to every reader, and `result.flag` (`reason`, `flagged_by`, `flagged_at`, or null) only when `isOrganisedBy($request->user('sanctum'))`. Everyone else gets no `flag` key. The gate matters because My game answers in the same shape and Players read it. Every endpoint answering with a Game loads `GameDetailResource::RELATIONS`, which includes `openResultFlag.flaggedBy`, so do not hand-write a fresh list.
