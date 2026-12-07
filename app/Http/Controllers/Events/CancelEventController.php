@@ -24,7 +24,7 @@ class CancelEventController extends Controller
     #[ResponseFromApiResource(EventResource::class, model: Event::class)]
     public function __invoke(CancelEventRequest $request, Event $event): EventResource
     {
-        $this->cancelEvent->execute($event, $request->reason());
+        $this->cancelEvent->execute($event, $request->user(), $request->reason());
 
         $event->load(['gameSystem', 'documents']);
         $event->loadCount('attendees');

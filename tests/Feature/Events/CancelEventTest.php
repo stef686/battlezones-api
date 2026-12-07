@@ -114,7 +114,7 @@ test('a cancel that loses a race lands nothing and is told what the event now is
     $stale = Event::query()->findOrFail($event->id);
     $event->update(['status' => $winner, 'cancelled_at' => $winner === EventStatus::Cancelled ? now()->subMinute() : null]);
 
-    expect(fn () => app(CancelEvent::class)->execute($stale, 'Second thoughts.'))
+    expect(fn () => app(CancelEvent::class)->execute($stale, User::factory()->create(), 'Second thoughts.'))
         ->toThrow(ValidationException::class, $message);
 
     expect($event->refresh()->status)->toBe($winner)
@@ -279,7 +279,7 @@ test('a cancel that loses its race closes no polls', function () {
     $stale = Event::query()->findOrFail($event->id);
     $event->update(['status' => EventStatus::Completed]);
 
-    expect(fn () => app(CancelEvent::class)->execute($stale))->toThrow(ValidationException::class);
+    expect(fn () => app(CancelEvent::class)->execute($stale, User::factory()->create()))->toThrow(ValidationException::class);
 
     expect($open->refresh()->isOpen())->toBeTrue();
 });
