@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -420,15 +421,55 @@ class Event extends Model
     }
 
     /**
-     * Every way in calls this, beside `ensureIsNotDraft()`.
+     * Every way in calls this, beside `ensureIsNotDraft()`, inside the
+     * transaction that adds the Attendee.
+     *
+     * Round 1 is read under the same row lock publishing it takes, so the two
+     * serialise: an entry that commits first is seen by publish, which then
+     * refuses a Round 1 that leaves it out; a publish that commits first is
+     * seen here.
      *
      * @throws EventFieldIsFixed
      */
     public function ensureFieldIsOpen(): void
     {
-        if ($this->fieldIsFixed()) {
+        if ($this->pairing_format !== PairingFormat::RoundRobin) {
+            return;
+        }
+
+        $roundOne = $this->rounds()->where('number', 1)->lockForUpdate()->first();
+
+        if ($roundOne?->isLive() === true) {
             throw EventFieldIsFixed::roundRobin();
         }
+    }
+
+    /**
+     * Whether Round 1's Games place exactly the field as it stands: every
+     * Attendee not Dropped, nobody else. A Round Robin may only publish
+     * Round 1 while this holds, or an entry made since it was paired would be
+     * left out of the whole schedule (ADR 0007).
+     */
+    public function roundOnePlacesTheField(): bool
+    {
+        $placed = $this->roundOneAttendeeIds()->pluck('game_attendee.event_attendee_id');
+        $field = $this->attendees()->whereNull('dropped_at')->pluck('id');
+
+        return $placed->diff($field)->isEmpty() && $field->diff($placed)->isEmpty();
+    }
+
+    /**
+     * The ids of the Attendees Round 1's Games place, Byes included: the field
+     * a Round Robin's schedule is derived from.
+     */
+    public function roundOneAttendeeIds(): QueryBuilder
+    {
+        return DB::table('game_attendee')
+            ->join('games', 'games.id', '=', 'game_attendee.game_id')
+            ->join('rounds', 'rounds.id', '=', 'games.round_id')
+            ->where('rounds.event_id', $this->getKey())
+            ->where('rounds.number', 1)
+            ->select('game_attendee.event_attendee_id');
     }
 
     public function isLedBy(User $user): bool
@@ -521,12 +562,7 @@ class Event extends Model
             return $roundCount;
         }
 
-        $fieldSize = DB::table('game_attendee')
-            ->join('games', 'games.id', '=', 'game_attendee.game_id')
-            ->join('rounds', 'rounds.id', '=', 'games.round_id')
-            ->where('rounds.event_id', $this->getKey())
-            ->where('rounds.number', 1)
-            ->count();
+        $fieldSize = $this->roundOneAttendeeIds()->count();
 
         if ($fieldSize === 0) {
             return null;
@@ -545,13 +581,14 @@ class Event extends Model
      * correction, bye scoring — and the one that gets missed silently locks a
      * team out of voting.
      *
-     * The Round count clause is what makes the denominator definite. Without
+     * The planned Round count is what makes the denominator definite. Without
      * it a team that finished Round 3 looks complete while Round 4 has yet to
-     * be generated.
+     * be generated. A Round Robin plans its schedule's length, so one left
+     * without a round count still completes.
      */
     public function hasCompletedEveryRound(EventAttendee $attendee): bool
     {
-        $roundCount = $this->settings->roundCount;
+        $roundCount = $this->plannedRoundCount();
 
         if ($roundCount === null) {
             return false;

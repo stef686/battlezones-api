@@ -174,12 +174,7 @@ class GenerateRoundPairings
     private function roundOneField(Event $event): Collection
     {
         return $event->attendees()
-            ->whereIn('id', DB::table('game_attendee')
-                ->join('games', 'games.id', '=', 'game_attendee.game_id')
-                ->join('rounds', 'rounds.id', '=', 'games.round_id')
-                ->where('rounds.event_id', $event->getKey())
-                ->where('rounds.number', 1)
-                ->select('game_attendee.event_attendee_id'))
+            ->whereIn('id', $event->roundOneAttendeeIds())
             ->orderBy('id')
             ->sharedLock()
             ->get();

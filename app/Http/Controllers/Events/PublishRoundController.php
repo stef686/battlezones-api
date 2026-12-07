@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Events;
 
+use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
+use App\Exceptions\CannotPublishRound;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Events\RoundDetailResource;
 use App\Jobs\NotifyRoundIsLive;
 use App\Models\Event;
 use App\Models\Round;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Knuckles\Scribe\Attributes\Authenticated;
 use Knuckles\Scribe\Attributes\Endpoint;
@@ -19,7 +22,7 @@ use Knuckles\Scribe\Attributes\UrlParam;
 #[Authenticated]
 class PublishRoundController extends Controller
 {
-    #[Endpoint('Publish a Round', 'Organisers only. Makes the Round\'s pairings and table numbers visible to Players. Earlier Rounds stay Live.')]
+    #[Endpoint('Publish a Round', 'Organisers only. Makes the Round\'s pairings and table numbers visible to Players. Earlier Rounds stay Live. A Round Robin\'s Round 1 is refused (422) once the field has changed since it was paired; pair it again first.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('round_id', 'integer', 'The id of the round.', example: 1)]
     #[Response(['data' => [
@@ -46,7 +49,22 @@ class PublishRoundController extends Controller
     {
         Gate::authorize('organise', $event);
 
-        $round->update(['status' => RoundStatus::Live]);
+        // Under Round 1's row lock, which registration takes too: an entry
+        // either lands before this reads the field, and is refused below, or
+        // waits and finds Round 1 Live.
+        $round = DB::transaction(function () use ($event, $round): Round {
+            $round = Round::query()->whereKey($round->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($round->number === 1
+                && $event->pairing_format === PairingFormat::RoundRobin
+                && ! $event->roundOnePlacesTheField()) {
+                throw CannotPublishRound::fieldChanged();
+            }
+
+            $round->update(['status' => RoundStatus::Live]);
+
+            return $round;
+        });
 
         NotifyRoundIsLive::dispatch($round);
 

@@ -148,6 +148,40 @@ test('an attendee who enters while round 1 is a draft is taken in when it is pai
     expect($again->games()->whereHas('attendees', fn ($query) => $query->whereKey($newcomer->id))->exists())->toBeTrue();
 });
 
+test('round 1 cannot be published while it leaves out an attendee who entered after it was paired', function () {
+    $event = roundRobinEvent(4);
+    $round = generatePairings($event);
+    $organiser = organiserOf($event);
+
+    EventAttendee::factory()->for($event)->withMember()->create();
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.rounds.publish', ['event' => $event->slug, 'round' => $round->id]))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'The field has changed since Round 1 was paired. Pair it again before publishing.');
+
+    expect($round->refresh()->status)->toBe(RoundStatus::Draft);
+
+    $again = app(GenerateRoundPairings::class)->regenerate($round);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.rounds.publish', ['event' => $event->slug, 'round' => $again->id]))
+        ->assertSuccessful();
+});
+
+test('an attendee completes a round robin left without a round count once the whole schedule is played', function () {
+    $event = roundRobinEvent(4);
+    $attendee = $event->attendees()->firstOrFail();
+
+    playSchedule($event, 2);
+
+    expect($event->hasCompletedEveryRound($attendee))->toBeFalse();
+
+    playSchedule($event, 1);
+
+    expect($event->hasCompletedEveryRound($attendee))->toBeTrue();
+});
+
 test('later rounds follow the round 1 field', function () {
     $event = roundRobinEvent(4);
     playSchedule($event, 1);
