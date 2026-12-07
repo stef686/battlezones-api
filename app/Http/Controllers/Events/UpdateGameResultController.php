@@ -36,8 +36,8 @@ class UpdateGameResultController extends Controller
             'submitted_by' => ['id' => 12, 'name' => 'Ada Lovelace'],
             'edited_at' => null,
             'edited_by' => null,
-            'is_flagged' => false,
-            'flag' => null,
+            'is_flagged' => true,
+            'flag' => ['reason' => 'The scores went in the wrong way round.', 'flagged_by' => ['id' => 14, 'name' => 'Alan Turing'], 'flagged_at' => '2026-09-12T14:20:00+00:00'],
         ],
         'attendees' => [[
             'id' => 9,

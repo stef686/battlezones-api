@@ -299,6 +299,26 @@ describe('correcting a game\'s result', () => {
         expect(panel.text()).toContain('The scores went in the wrong way round.');
         expect(panel.text()).toContain('Grace Hopper');
         expect(panel.get('time').attributes('datetime')).toBe('2026-09-12T14:20:00Z');
+        // An Event runs over days, so the day is said as well as the time.
+        expect(panel.get('time').text()).toContain('12');
+        expect(panel.get('time').text()).toContain('Sep');
+    });
+
+    it('rereads the game when closing the flag fails, so a flag closed elsewhere stops being offered', async () => {
+        const fetch = stubScored({ ...SUBMITTED, is_flagged: true, flag: FLAG }, {
+            [`POST /api/events/${EVENT_SLUG}/games/18/flag/resolve`]: { status: 404, body: { message: 'Not Found.' } },
+        });
+
+        const view = await mountView();
+
+        const gameReads = () => fetch.mock.calls.filter(([url, init]) => String(url).endsWith('/games/18') && (init?.method ?? 'GET') === 'GET').length;
+        const before = gameReads();
+
+        await view.get('[data-testid="close-flag"]').trigger('click');
+        await flushPromises();
+
+        expect(gameReads()).toBeGreaterThan(before);
+        expect(view.find('[data-testid="game-result-problem"]').exists()).toBe(true);
     });
 
     it('shows no flag panel when nothing is flagged', async () => {

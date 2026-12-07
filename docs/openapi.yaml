@@ -5501,8 +5501,19 @@ paths:
                           is_flagged:
                             type: boolean
                           flag:
-                            type: string
-                            nullable: true
+                            type: object
+                            properties:
+                              reason:
+                                type: string
+                              flagged_by:
+                                type: object
+                                properties:
+                                  id:
+                                    type: integer
+                                  name:
+                                    type: string
+                              flagged_at:
+                                type: string
                       attendees:
                         type: array
                         items:
