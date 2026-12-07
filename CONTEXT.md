@@ -32,7 +32,7 @@ _Avoid_: TO, admin (an admin runs the platform; an Organiser runs one Event), ho
 _Except_: The account drawer heads the Events a User organises "Organiser". That is copy, not a platform-wide role — every User sees it, and no code should gate on or model a global Organiser status.
 
 **Round**:
-One numbered stage of an Event in which every Attendee plays at most one Game. A Round is Draft while only organisers can see its Games, and Live once Players can. Live is a latch — earlier Rounds stay Live as later ones are published — so the current Round is the highest-numbered Live one.
+One numbered stage of an Event in which every Attendee plays at most one Game. A Round is Draft while only organisers can see its Games, and Live once Players can. Live is a latch — earlier Rounds stay Live as later ones are published. The current Round is the earliest Live one still waiting on results, or the last Live one once every Live Round is done; ordinarily only one Live Round is unfinished, but a Round Robin may publish every Round at once.
 _Avoid_: Session, leg
 
 **Game**:
@@ -54,6 +54,10 @@ _Avoid_: Ghost game, walkover
 **Pairing**:
 The act of deciding which Attendees meet in a Round, and the resulting assignment. Not a stored noun distinct from Game. A Draft Round can be paired again, replacing its Games with a fresh Pairing of the field as it stands; the Round itself, its number and its place in the schedule remain. A Round with results cannot be paired again.
 _Avoid_: Draw, matchmaking; discard, reset or repair (for pairing a Draft Round again)
+
+**Round Robin**:
+A pairing format in which every Attendee meets every other once over a fixed schedule — or, where the Event opposes Allegiances, every Attendee of the other Allegiance, the larger side taking Byes. An opponent left without a Game by a Drop gets a Bye. An Event may set fewer Rounds than the schedule holds, stopping part way, or more, in which case the schedule starts again from its beginning and the same pairs meet again. The whole schedule follows from the field as it stands when the first Round goes Live, so from then on nobody can enter, Organisers included; until then, pairing the first Round again takes in late entries.
+_Avoid_: League, all-play-all
 
 **Allegiance**:
 The side an Attendee fights for in Events whose setting divides the field in two (for Horus Heresy, Loyalist or Traitor). Where an Event opposes allegiances, every Game must be between opposed Attendees, and this outranks keeping Attendees on equal scores together.
