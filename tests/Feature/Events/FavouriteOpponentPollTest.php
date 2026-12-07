@@ -247,3 +247,35 @@ test('its own players still cannot read the candidates of a poll in a hidden eve
         ->getJson(route('events.polls.candidates', ['event' => $event->slug, 'poll' => $poll->id]))
         ->assertNotFound();
 })->with('hidden event statuses');
+
+test('entering a bye\'s result does not tell a team twice that its voting has opened', function () {
+    $event = pairableEvent(['round_count' => 1]);
+    $poll = EventPoll::factory()->for($event)->favouriteOpponent()->create();
+    $organiser = organiserOf($event);
+
+    $player = User::factory()->create();
+    $own = EventAttendee::factory()->for($event)->withMember($player)->create();
+
+    $round = Round::factory()->for($event)->live()->create(['number' => 1]);
+    $bye = Game::factory()->for($round)->bye()->create();
+    $bye->attendees()->attach($own);
+
+    $url = route('events.games.result.store', ['event' => $event->slug, 'game' => $bye->id]);
+
+    $this->actingAs($organiser)
+        ->postJson($url, ['scores' => [$own->id => ['victory-points' => 60]]])
+        ->assertSuccessful();
+
+    $this->actingAs($organiser)
+        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $bye->id]), [
+            'scores' => [$own->id => ['victory-points' => 45]],
+        ])
+        ->assertSuccessful();
+
+    $told = $player->notifications()
+        ->where('type', VotingOpenNotification::class)
+        ->where('data->poll_id', $poll->id)
+        ->count();
+
+    expect($told)->toBe(1);
+});

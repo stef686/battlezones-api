@@ -329,3 +329,36 @@ describe('the game detail', () => {
         expect(view.text()).not.toContain('draft');
     });
 });
+
+describe('entering a result from the game', () => {
+    function organiserEvent() {
+        return {
+            data: {
+                ...EVENT.data,
+                viewer: {
+                    is_organiser: true,
+                    is_lead_organiser: false,
+                    is_attendee: false,
+                    attendee_id: null,
+                    permissions: { organise: true, register: false, manage_organisers: false },
+                },
+            },
+        };
+    }
+
+    it('offers an organiser a way to the result screen', async () => {
+        stubEverything({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() } });
+
+        const view = await mountGame();
+
+        expect(view.get('[data-testid="enter-result"]').attributes('href')).toBe(`/events/${EVENT_SLUG}/games/18/result`);
+    });
+
+    it('offers nobody else one', async () => {
+        stubEverything();
+
+        const view = await mountGame();
+
+        expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
+    });
+});

@@ -58,6 +58,7 @@ test('an organiser can edit a result in a draft round', function () {
     $round = Round::factory()->for($event)->create();
     $game = Game::factory()->for($round)->create();
     $game->attendees()->attach([$home->id, $away->id]);
+    $game->forceFill(['submitted_by_user_id' => $home->memberships()->first()->user_id, 'submitted_at' => now()])->save();
 
     $this->actingAs($organiser)
         ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
@@ -184,4 +185,29 @@ test('a correction missing a submitted score type for any attendee is refused an
         ->assertJsonValidationErrors(["scores.{$theirs->id}.secondary-objectives" => 'Enter Secondary Objectives for every team.']);
 
     expect(GameScore::query()->where('game_id', $game->id)->where('event_attendee_id', $mine->id)->value('value'))->toBe('85.00');
+});
+
+test('there is no correcting a game that has no result yet', function () {
+    $event = Event::factory()->active()->create();
+    EventScoreType::factory()->victoryPoints()->for($event)->create();
+
+    $home = EventAttendee::factory()->for($event)->withMember()->create();
+    $away = EventAttendee::factory()->for($event)->withMember()->create();
+
+    $round = Round::factory()->for($event)->live()->create();
+    $game = Game::factory()->for($round)->create();
+    $game->attendees()->attach([$home->id, $away->id]);
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $home->id => ['victory-points' => 60],
+                $away->id => ['victory-points' => 40],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'There is no result on this game to correct.');
+
+    expect(GameScore::query()->where('game_id', $game->id)->exists())->toBeFalse()
+        ->and($game->refresh()->edited_at)->toBeNull();
 });

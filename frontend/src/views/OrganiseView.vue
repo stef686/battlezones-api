@@ -8,7 +8,7 @@ import { fetchEvent } from '@/api/events';
 import { fetchFlags } from '@/api/flags';
 import { keys } from '@/api/keys';
 import { fetchRound, fetchRounds, type Pairing } from '@/api/rounds';
-import { correctGameResult, type Scores } from '@/api/results';
+import { correctGameResult, submitResult, type Scores } from '@/api/results';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import AppLinkRow from '@/components/AppLinkRow.vue';
@@ -16,11 +16,13 @@ import MissingNotice from '@/components/MissingNotice.vue';
 import PublishEventCard from '@/components/PublishEventCard.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
 import { useEventPulse } from '@/composables/useEventPulse';
+import { useSessionStore } from '@/stores/session';
 
 const props = defineProps<{ eventSlug: string }>();
 
 const client = useApiClient();
 const queryClient = useQueryClient();
+const session = useSessionStore();
 
 const { data: event, isPending: eventPending } = useQuery({
   queryKey: computed(() => keys.event(props.eventSlug)),
@@ -144,7 +146,7 @@ const savedByes = ref<number[]>([]);
 async function scoreBye(pairing: Pairing): Promise<void> {
   const scores = byeScores.value[pairing.id];
 
-  if (scores === null || scores === undefined) {
+  if (scores === null || scores === undefined || session.viewer === null) {
     return;
   }
 
@@ -153,11 +155,24 @@ async function scoreBye(pairing: Pairing): Promise<void> {
   savedByes.value = savedByes.value.filter((id) => id !== pairing.id);
 
   try {
-    await correctGameResult(client, props.eventSlug, pairing.id, scores);
+    // The first entry is the Bye's Result, submitted like any other; once it
+    // is in, a change to it is a Correction.
+    if (pairing.result.submitted_at === null) {
+      const outcome = await submitResult(client, props.eventSlug, pairing.id, scores, session.viewer.id);
+
+      if (outcome.status === 'conflict') {
+        problem.value = outcome.message;
+      }
+    } else {
+      await correctGameResult(client, props.eventSlug, pairing.id, scores);
+    }
 
     await queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) });
     await queryClient.invalidateQueries({ queryKey: keys.standings(props.eventSlug) });
-    savedByes.value = [...savedByes.value, pairing.id];
+
+    if (problem.value === null) {
+      savedByes.value = [...savedByes.value, pairing.id];
+    }
   } catch (caught) {
     problem.value = caught instanceof ApiError ? caught.message : 'Those scores could not be saved.';
   } finally {

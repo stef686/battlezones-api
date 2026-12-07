@@ -5164,7 +5164,7 @@ paths:
     post:
       summary: 'Submit a Game Result'
       operationId: submitAGameResult
-      description: 'Either Player in a Game submits scores for both Attendees. The first submission wins and locks the Game: a later one is rejected and the result has to be flagged for an Organiser instead. Derived Score Types such as Match Points are computed server-side.'
+      description: "Either Player in a Game, or an Organiser of the Event, submits scores for every Attendee. Only an Organiser submits a Bye's result. The first submission wins and locks the Game: a later one is rejected, and the result has to be flagged for an Organiser or corrected by one instead. Derived Score Types such as Match Points are computed server-side."
       parameters: []
       responses:
         200:
@@ -5265,6 +5265,15 @@ paths:
                                   type: integer
         401:
           description: 'The request carries no valid token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        403:
+          description: "A Player tried to submit a Bye's result."
           content:
             application/json:
               schema:
@@ -5404,7 +5413,7 @@ paths:
     put:
       summary: 'Correct a Game Result'
       operationId: correctAGameResult
-      description: 'Organisers only, at any point and in any Round. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.'
+      description: 'Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.'
       parameters: []
       responses:
         200:
@@ -5511,7 +5520,7 @@ paths:
                   message:
                     type: string
         422:
-          description: 'The submitted data failed validation.'
+          description: 'The scores failed validation, or the Game has no Result yet to correct: a first entry is submitted instead.'
           content:
             application/json:
               schema:
@@ -5522,7 +5531,7 @@ paths:
                   errors:
                     type: object
                     properties:
-                      field_name:
+                      game:
                         type: array
                         items:
                           type: string

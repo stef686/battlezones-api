@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\EventStatus;
+use App\Enums\ResultActivity;
 use App\Events\ResultSubmitted;
 use App\Models\Event as EventModel;
 use App\Models\EventAttendee;
@@ -9,7 +10,9 @@ use App\Models\Game;
 use App\Models\GameScore;
 use App\Models\Round;
 use App\Models\User;
+use App\Notifications\Events\ResultActivityNotification;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
 
 test('a player submits victory points for both attendees in their game', function () {
     $event = EventModel::factory()->active()->create();
@@ -267,7 +270,7 @@ test('it fires a result submitted event', function () {
         && $dispatched->submittedBy->is($player));
 });
 
-test('a bye has no result to submit', function () {
+test('a player in a bye cannot submit its result', function () {
     $event = EventModel::factory()->active()->create();
     EventScoreType::factory()->victoryPoints()->for($event)->create();
 
@@ -493,4 +496,87 @@ test('a score with more decimal places than are stored is refused rather than ro
         ->assertJsonMissingValidationErrors(["scores.{$theirs->id}.victory-points"]);
 
     expect(GameScore::query()->where('game_id', $game->id)->exists())->toBeFalse();
+});
+
+/**
+ * A live Game between two Attendees, neither of them the Organiser.
+ *
+ * @return array{0: EventModel, 1: Game, 2: EventAttendee, 3: EventAttendee}
+ */
+function unscoredGame(): array
+{
+    $event = EventModel::factory()->active()->create();
+    EventScoreType::factory()->victoryPoints()->for($event)->create();
+
+    $home = EventAttendee::factory()->for($event)->withMember()->create();
+    $away = EventAttendee::factory()->for($event)->withMember()->create();
+
+    $round = Round::factory()->for($event)->live()->create();
+    $game = Game::factory()->for($round)->create();
+    $game->attendees()->attach([$home->id, $away->id]);
+
+    return [$event, $game, $home, $away];
+}
+
+test('an organiser not in the game submits its result, and is recorded as the submitter', function () {
+    [$event, $game, $home, $away] = unscoredGame();
+    $organiser = coOrganiserOf($event);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $home->id => ['victory-points' => 60],
+                $away->id => ['victory-points' => 40],
+            ],
+        ])
+        ->assertSuccessful()
+        ->assertJsonPath('data.result.submitted_by.id', $organiser->id);
+
+    expect($game->refresh()->hasResult())->toBeTrue()
+        ->and(GameScore::query()->where('game_id', $game->id)->where('event_attendee_id', $home->id)->value('value'))->toBe('60.00');
+});
+
+test('a player submitting after an organiser is refused, and the organiser\'s scores stand', function () {
+    [$event, $game, $home, $away] = unscoredGame();
+    $url = route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]);
+
+    $this->actingAs(coOrganiserOf($event))
+        ->postJson($url, [
+            'scores' => [
+                $home->id => ['victory-points' => 60],
+                $away->id => ['victory-points' => 40],
+            ],
+        ])
+        ->assertSuccessful();
+
+    $this->actingAs($home->memberships()->first()->user)
+        ->postJson($url, [
+            'scores' => [
+                $home->id => ['victory-points' => 99],
+                $away->id => ['victory-points' => 0],
+            ],
+        ])
+        ->assertStatus(409);
+
+    expect(GameScore::query()->where('game_id', $game->id)->where('event_attendee_id', $home->id)->value('value'))->toBe('60.00');
+});
+
+test('every player in the game is told when an organiser submits its result', function () {
+    Notification::fake();
+
+    [$event, $game, $home, $away] = unscoredGame();
+    $organiser = coOrganiserOf($event);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.games.result.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $home->id => ['victory-points' => 60],
+                $away->id => ['victory-points' => 40],
+            ],
+        ])
+        ->assertSuccessful();
+
+    foreach ([$home, $away] as $attendee) {
+        Notification::assertSentTo($attendee->memberships()->first()->user, ResultActivityNotification::class, fn (ResultActivityNotification $notification): bool => $notification->activity === ResultActivity::Submitted);
+    }
 });

@@ -1424,12 +1424,12 @@ export interface paths {
         get?: never;
         /**
          * Correct a Game Result
-         * @description Organisers only, at any point and in any Round. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.
+         * @description Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.
          */
         put: operations["correctAGameResult"];
         /**
          * Submit a Game Result
-         * @description Either Player in a Game submits scores for both Attendees. The first submission wins and locks the Game: a later one is rejected and the result has to be flagged for an Organiser instead. Derived Score Types such as Match Points are computed server-side.
+         * @description Either Player in a Game, or an Organiser of the Event, submits scores for every Attendee. Only an Organiser submits a Bye's result. The first submission wins and locks the Game: a later one is rejected, and the result has to be flagged for an Organiser or corrected by one instead. Derived Score Types such as Match Points are computed server-side.
          */
         post: operations["submitAGameResult"];
         delete?: never;
@@ -6299,7 +6299,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The submitted data failed validation. */
+            /** @description The scores failed validation, or the Game has no Result yet to correct: a first entry is submitted instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6308,7 +6308,7 @@ export interface operations {
                     "application/json": {
                         message?: string;
                         errors?: {
-                            field_name?: string[];
+                            game?: string[];
                         };
                     };
                 };
@@ -6393,6 +6393,17 @@ export interface operations {
             };
             /** @description The request carries no valid token. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
+            /** @description A Player tried to submit a Bye's result. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -7,6 +7,7 @@ import type { Router } from 'vue-router';
 import { createApiClient } from '@/api';
 import { InMemoryTokenStorage } from '@/api/token-storage';
 import { createAppRouter } from '@/router';
+import { useSessionStore } from '@/stores/session';
 import OrganiseView from '@/views/OrganiseView.vue';
 
 const EVENT_SLUG = 'london-grand-tournament';
@@ -238,6 +239,17 @@ describe('what is holding up the next round', () => {
 });
 
 describe('scoring a bye', () => {
+    beforeEach(() => {
+        useSessionStore().viewer = {
+            id: 12,
+            public_name: 'Ada Lovelace',
+            email: 'ada@example.com',
+            is_claimed: true,
+            email_verified: true,
+            unread_notifications_count: 0,
+        };
+    });
+
     /** An Event scored on anything but Victory Points, with Match Points worked out from it. */
     const SCORE_TYPES = [
         { slug: 'kill-points', name: 'Kill Points', abbreviation: 'KP', is_primary: true, is_derived: false },
@@ -302,8 +314,59 @@ describe('scoring a bye', () => {
         await flushPromises();
 
         const saved = fetch.mock.calls.find(([url]) => String(url).endsWith('/games/21/result'))!;
-        expect(saved[1]?.method).toBe('PUT');
+        expect(saved[1]?.method).toBe('POST');
         expect(JSON.parse(saved[1]?.body as string)).toEqual({ scores: { 11: { 'kill-points': 60, 'secondary-objectives': 4 } } });
+    });
+
+    it('corrects a bye whose result is already in, rather than submitting it again', async () => {
+        const routes = withBye();
+        const round = routes[`/api/events/${EVENT_SLUG}/rounds/3`].body as { data: { games: { result: unknown }[] } };
+        round.data.games[1]!.result = { submitted_at: '2026-09-12T12:10:00Z', is_flagged: false };
+
+        const fetch = stubApi({
+            ...routes,
+            [`/api/events/${EVENT_SLUG}/games/21/result`]: { status: 200, body: { data: {} } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="score-input-11-kill-points"]').setValue('60');
+        await view.get('[data-testid="score-input-11-secondary-objectives"]').setValue('4');
+        await view.get('[data-testid="save-bye-21"]').trigger('click');
+        await flushPromises();
+
+        const saved = fetch.mock.calls.find(([url]) => String(url).endsWith('/games/21/result'))!;
+        expect(saved[1]?.method).toBe('PUT');
+    });
+
+    it('says so when another Organiser entered the bye first', async () => {
+        stubApi({
+            ...withBye(),
+            [`/api/events/${EVENT_SLUG}/games/21/result`]: {
+                status: 409,
+                body: {
+                    message: 'A result has already been submitted for this game. Flag it if it needs correcting.',
+                    data: {
+                        id: 21,
+                        is_bye: true,
+                        result: { submitted_at: '2026-09-12T12:10:00Z', submitted_by: { id: 99, name: 'Grace Hopper' }, edited_at: null, is_flagged: false },
+                        attendees: [{ id: 11, name: 'Odd One Out', scores: { 'kill-points': 50, 'secondary-objectives': 2 } }],
+                    },
+                },
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="score-input-11-kill-points"]').setValue('60');
+        await view.get('[data-testid="score-input-11-secondary-objectives"]').setValue('4');
+        await view.get('[data-testid="save-bye-21"]').trigger('click');
+        await flushPromises();
+
+        expect(view.get('[data-testid="organise-problem"]').text()).toContain('already been submitted');
+        expect(view.find('[data-testid="bye-saved-21"]').exists()).toBe(false);
     });
 
     it('says the points were saved, so an Organiser knows before leaving the screen', async () => {

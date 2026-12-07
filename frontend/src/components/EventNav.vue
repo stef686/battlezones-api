@@ -52,6 +52,7 @@ const chipOfRoute: Record<string, string> = {
   rounds: 'rounds',
   round: 'rounds',
   game: 'rounds',
+  'game-result': 'rounds',
   standings: 'standings',
   attendees: 'attendees',
   attendee: 'attendees',
