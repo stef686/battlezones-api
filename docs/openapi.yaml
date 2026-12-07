@@ -3038,6 +3038,15 @@ paths:
                 properties:
                   message:
                     type: string
+        422:
+          description: 'The Event was cancelled.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
       tags:
         - Events
       security: []

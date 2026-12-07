@@ -4558,6 +4558,17 @@ export interface operations {
                     };
                 };
             };
+            /** @description The Event was cancelled. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
         };
     };
     submitFeedback: {

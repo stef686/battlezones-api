@@ -128,7 +128,7 @@ test('only a published event can go back to draft', function (EventStatus $statu
         ->assertJsonValidationErrors(['status' => 'Only a published event can be taken back to draft.']);
 
     expect($event->refresh()->status)->toBe($status);
-})->with([EventStatus::Draft, EventStatus::Active, EventStatus::Completed, EventStatus::Cancelled]);
+})->with([EventStatus::Draft, EventStatus::Active, EventStatus::Completed]);
 
 test('the event tells its lead whether it can go back to draft now', function (?string $way, EventStatus $status, bool $mayUnpublish) {
     $event = Event::factory()->create(['status' => $status]);

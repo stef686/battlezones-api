@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 
 import AllegianceBadge from '@/components/AllegianceBadge.vue';
 import AppLinkRow from '@/components/AppLinkRow.vue';
@@ -8,7 +9,12 @@ import { useMyTeam } from '@/composables/useMyTeam';
 
 const props = defineProps<{ eventSlug: string }>();
 
-const { event, attendee, me, partner, isDoubles, paintingPoll, loading } = useMyTeam(() => props.eventSlug);
+const { event, attendee, me, partner, isDoubles, paintingPoll, isReadOnly, loading } = useMyTeam(() => props.eventSlug);
+
+/** Where a row leads, or nowhere in a Cancelled Event, which takes no changes. */
+function rowTo(name: string): RouteLocationRaw | undefined {
+  return isReadOnly.value ? undefined : { name, params: { eventSlug: props.eventSlug } };
+}
 
 /**
  * The hub says where every part of an entry stands so a Player can see what is
@@ -72,7 +78,7 @@ const paintingState = computed(() => (attendee.value?.painting_entered === true 
            than as five panels competing with the Event nav above it. -->
       <ul class="-mx-5 divide-y divide-card-divider border-t border-card-line">
         <AppLinkRow
-          :to="{ name: 'my-team-details', params: { eventSlug: props.eventSlug } }"
+          :to="rowTo('my-team-details')"
           label="Team details"
           :value="teamName"
           :outstanding="attendee.name === null"
@@ -80,7 +86,7 @@ const paintingState = computed(() => (attendee.value?.painting_entered === true 
         />
 
         <AppLinkRow
-          :to="{ name: 'my-team-faction', params: { eventSlug: props.eventSlug } }"
+          :to="rowTo('my-team-faction')"
           label="My details"
           :value="myFaction"
           :outstanding="!me?.faction"
@@ -88,7 +94,7 @@ const paintingState = computed(() => (attendee.value?.painting_entered === true 
         />
 
         <AppLinkRow
-          :to="{ name: 'my-team-list', params: { eventSlug: props.eventSlug } }"
+          :to="rowTo('my-team-list')"
           label="My list"
           :value="myList"
           :outstanding="me?.army_list_locked !== true"
@@ -97,7 +103,7 @@ const paintingState = computed(() => (attendee.value?.painting_entered === true 
 
         <AppLinkRow
           v-if="isDoubles"
-          :to="{ name: 'my-team-partner', params: { eventSlug: props.eventSlug } }"
+          :to="rowTo('my-team-partner')"
           label="Partner"
           :value="partnerState"
           :outstanding="partner === null || partner.invite_outstanding === true"
@@ -106,7 +112,7 @@ const paintingState = computed(() => (attendee.value?.painting_entered === true 
 
         <AppLinkRow
           v-if="paintingPoll"
-          :to="{ name: 'my-team-painting', params: { eventSlug: props.eventSlug } }"
+          :to="rowTo('my-team-painting')"
           :label="paintingPoll.name"
           :value="paintingState"
           :outstanding="attendee.painting_entered !== true"

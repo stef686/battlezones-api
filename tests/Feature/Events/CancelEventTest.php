@@ -8,6 +8,8 @@ use App\Enums\RegistrationMode;
 use App\Exceptions\EventIsCancelled;
 use App\Models\Event;
 use App\Models\EventAttendee;
+use App\Models\EventPoll;
+use App\Models\EventVote;
 use App\Models\Faction;
 use App\Models\Round;
 use App\Models\User;
@@ -69,8 +71,18 @@ test('only a published or active event can be cancelled, and the refusal says wh
 })->with([
     'draft' => [EventStatus::Draft, 'A draft has not been published, so there is nothing to cancel. Delete it or leave it unpublished.'],
     'completed' => [EventStatus::Completed, 'This event has already finished, so it cannot be cancelled.'],
-    'cancelled' => [EventStatus::Cancelled, 'This event has already been cancelled.'],
 ]);
+
+test('cancelling an event already cancelled is refused, as any change to it is', function () {
+    $event = Event::factory()->cancelled()->create();
+
+    $this->actingAs(organiserOf($event))
+        ->postJson(route('events.cancel', $event), ['reason' => 'Twice over.'])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'This event was cancelled, so nothing in it can change.');
+
+    expect($event->refresh()->cancellation_reason)->toBeNull();
+});
 
 test('a co-organiser or a reader who does not run the event cannot cancel it', function (string $who) {
     $event = Event::factory()->published()->create();
@@ -195,8 +207,8 @@ test('nobody enters a cancelled event, and nobody is offered to', function (bool
                 ['name' => 'Tarik Torgaddon', 'email' => 'tarik@example.com', 'faction_id' => $faction->id],
             ],
         ])
-        ->assertForbidden()
-        ->assertJsonPath('message', 'This event was cancelled, so nobody can enter it.');
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'This event was cancelled, so nothing in it can change.');
 
     expect($event->attendees()->count())->toBe(0);
 })->with(['a player' => false, 'an organiser' => true]);
@@ -214,7 +226,7 @@ test('a captain cannot add a partner to a team in a cancelled event', function (
             'faction_id' => $faction->id,
         ])
         ->assertUnprocessable()
-        ->assertJsonPath('message', 'This event was cancelled, so nobody can enter it.');
+        ->assertJsonPath('message', 'This event was cancelled, so nothing in it can change.');
 
     expect($attendee->fresh()->members)->toHaveCount(1);
     Notification::assertNothingSent();
@@ -230,4 +242,40 @@ test('nobody is invited into a cancelled event', function () {
 
     expect($event->invites()->count())->toBe(0);
     Notification::assertNothingSent();
+});
+
+test('cancelling closes every open poll, keeps the ballots cast, and leaves unopened polls unopened', function () {
+    $this->freezeSecond();
+    $event = Event::factory()->active()->create();
+    $open = EventPoll::factory()->open()->for($event)->create();
+    $ballot = EventVote::factory()->for($open, 'poll')->create();
+    $unopened = EventPoll::factory()->for($event)->create();
+    $scheduled = EventPoll::factory()->for($event)->create(['opens_at' => now()->addHour()]);
+    $closed = EventPoll::factory()->closed()->for($event)->create();
+    $closedAt = $closed->closes_at;
+    $elsewhere = EventPoll::factory()->open()->create();
+
+    $this->actingAs(organiserOf($event))
+        ->postJson(route('events.cancel', $event))
+        ->assertSuccessful();
+
+    expect($open->refresh()->closes_at?->equalTo(now()))->toBeTrue()
+        ->and($open->isOpen())->toBeFalse()
+        ->and($ballot->fresh())->not->toBeNull()
+        ->and($unopened->refresh()->opens_at)->toBeNull()
+        ->and($unopened->closes_at)->toBeNull()
+        ->and($scheduled->refresh()->closes_at)->toBeNull()
+        ->and($closed->refresh()->closes_at->equalTo($closedAt))->toBeTrue()
+        ->and($elsewhere->refresh()->isOpen())->toBeTrue();
+});
+
+test('a cancel that loses its race closes no polls', function () {
+    $event = Event::factory()->published()->create();
+    $open = EventPoll::factory()->open()->for($event)->create();
+    $stale = Event::query()->findOrFail($event->id);
+    $event->update(['status' => EventStatus::Completed]);
+
+    expect(fn () => app(CancelEvent::class)->execute($stale))->toThrow(ValidationException::class);
+
+    expect($open->refresh()->isOpen())->toBeTrue();
 });

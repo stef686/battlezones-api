@@ -774,6 +774,20 @@ describe('a vote that has opened', () => {
         expect(view.find('[data-testid="my-game-link"]').exists()).toBe(false);
     });
 
+    it('offers no game to play in an event that was cancelled', async () => {
+        const fetch = stubApi({
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...ENTERED.data, status: 'cancelled' } } },
+            [`/api/events/${EVENT_SLUG}/polls`]: { status: 200, body: { data: [] } },
+            [`/api/events/${EVENT_SLUG}/my-game`]: { status: 200, body: { data: { id: 18, table_number: 5, is_bye: false, round: { id: 4, number: 2, name: 'Round 2' }, result: { submitted_at: null, edited_at: null, is_flagged: false }, attendees: [] } } },
+        });
+
+        const view = mountView(EventView);
+        await flushPromises();
+
+        expect(view.find('[data-testid="my-game-link"]').exists()).toBe(false);
+        expect(fetch.mock.calls.some(([url]) => String(url).includes('/my-game'))).toBe(false);
+    });
+
     it('does not go looking for a game on behalf of a reader who has not entered', async () => {
         const fetch = stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() } });
 

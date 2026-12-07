@@ -776,6 +776,40 @@ describe('an organiser playing before the event is under way', () => {
     });
 });
 
+describe('a Player whose event was cancelled', () => {
+    it('is told results are no longer taken, and offered neither the form nor a flag', async () => {
+        const game = (submittedAt: string | null) => ({
+            data: {
+                id: 18,
+                table_number: 5,
+                is_bye: false,
+                round: { id: 4, number: 1, name: 'Round 1' },
+                score_types: VICTORY_POINTS_ONLY,
+                result: { submitted_at: submittedAt, edited_at: null, is_flagged: false },
+                attendees: [
+                    { id: 9, name: 'Mine', members: [], scores: {} },
+                    { id: 10, name: 'Theirs', members: [], scores: {} },
+                ],
+            },
+        });
+
+        for (const submittedAt of [null, '2026-09-12T11:00:00Z']) {
+            stubApi({
+                [`/api/events/${EVENT_SLUG}/my-game`]: { status: 200, body: game(submittedAt) },
+                [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody('cancelled') },
+            });
+
+            queryClient.clear();
+            const view = mountView(MyGameView);
+            await flushPromises();
+
+            expect(view.find('[data-testid="submit-result"]').exists()).toBe(false);
+            expect(view.find('[data-testid="flag-form"]').exists()).toBe(false);
+            expect(view.get('[data-testid="results-not-open"]').text()).toContain('was cancelled');
+        }
+    });
+});
+
 describe('a Player entering their result', () => {
     const KILL_POINTS_GAME = {
         data: {

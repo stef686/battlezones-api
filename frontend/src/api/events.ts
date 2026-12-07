@@ -32,6 +32,16 @@ export interface EventViewer {
  */
 export type EventStatus = 'draft' | 'published' | 'active' | 'completed' | 'cancelled';
 
+/**
+ * Whether anything in the Event can still change. A Cancelled Event stands as
+ * the record of what was there: the API refuses every write to it, and every
+ * `viewer.permissions` flag reads false, so a screen that offers a Player's
+ * own action (one no permission flag covers) asks this before offering it.
+ */
+export function takesChanges(event: Pick<EventSummary, 'status'>): boolean {
+    return event.status !== 'cancelled';
+}
+
 /** An Event's Banner in both normalised sizes: `small` for lists and phones, `large` for wide headers. */
 export interface EventBanner {
     large: string;

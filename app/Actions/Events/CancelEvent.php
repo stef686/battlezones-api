@@ -4,6 +4,7 @@ namespace App\Actions\Events;
 
 use App\Enums\EventStatus;
 use App\Models\Event;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -12,6 +13,9 @@ use Illuminate\Validation\ValidationException;
  * Final: there is no un-cancel for Organisers, and an admin puts a mistaken
  * one right in Filament. Never a Draft, which nobody else has seen and which
  * cancelling would expose; nor a Completed Event, whose result stands.
+ *
+ * Any Poll open at that moment is closed in the same write, so no screen
+ * shows a vote open on an Event that takes no Ballots.
  *
  * The write is conditional on the row still being Published or Active, which
  * is the whole race guard: two cancels racing, or a cancel racing an
@@ -42,14 +46,27 @@ class CancelEvent
      */
     public function execute(Event $event, ?string $reason = null): void
     {
-        $cancelled = Event::query()
-            ->whereKey($event->getKey())
-            ->whereIn('status', self::CANCELLABLE)
-            ->update([
-                'status' => EventStatus::Cancelled,
-                'cancelled_at' => now(),
-                'cancellation_reason' => $reason,
-            ]);
+        $cancelled = DB::transaction(function () use ($event, $reason): int {
+            $now = now();
+
+            $cancelled = Event::query()
+                ->whereKey($event->getKey())
+                ->whereIn('status', self::CANCELLABLE)
+                ->update([
+                    'status' => EventStatus::Cancelled,
+                    'cancelled_at' => $now,
+                    'cancellation_reason' => $reason,
+                ]);
+
+            // Closed by the clock rather than by the status, so isOpen() and
+            // isOpenFor() read closed with no Cancelled case of their own.
+            // Ballots cast stay; a Poll never opened stays unopened.
+            if ($cancelled > 0) {
+                $event->polls()->open()->update(['closes_at' => $now]);
+            }
+
+            return $cancelled;
+        });
 
         $event->refresh();
 

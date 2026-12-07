@@ -3,7 +3,7 @@ import { computed, toValue, watch, type MaybeRefOrGetter } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { useApiClient } from '@/api';
-import { fetchAttendee, fetchEvent, type AttendeeMember } from '@/api/events';
+import { fetchAttendee, fetchEvent, takesChanges, type AttendeeMember } from '@/api/events';
 import { keys } from '@/api/keys';
 import { fetchPolls } from '@/api/polls';
 import { useSessionStore } from '@/stores/session';
@@ -45,10 +45,27 @@ export function useMyTeam(eventSlug: MaybeRefOrGetter<string>) {
         retry: false,
     });
 
-    /** Not entered yet: the thing to offer is the entry form, not an empty team. */
+    /**
+     * A Cancelled Event's entry stands as it was: the hub still says where
+     * each part of it got to, but leads nowhere, since every screen under it
+     * exists to change something the API would refuse.
+     */
+    const isReadOnly = computed(() => event.value !== undefined && !takesChanges(event.value));
+
+    /**
+     * Not entered yet: the thing to offer is the entry form, not an empty
+     * team. Entered in a Cancelled Event: the hub, the one screen that only
+     * reads.
+     */
     watch(event, (loaded) => {
-        if (loaded !== undefined && loaded.viewer?.is_attendee !== true) {
+        if (loaded === undefined) {
+            return;
+        }
+
+        if (loaded.viewer?.is_attendee !== true) {
             void router.replace({ name: 'register', params: { eventSlug: slug.value } });
+        } else if (isReadOnly.value && router.currentRoute.value.name !== 'my-team') {
+            void router.replace({ name: 'my-team', params: { eventSlug: slug.value } });
         }
     }, { immediate: true });
 
@@ -75,5 +92,5 @@ export function useMyTeam(eventSlug: MaybeRefOrGetter<string>) {
         return queryClient.invalidateQueries({ queryKey: keys.allAttendees(slug.value) });
     }
 
-    return { event, attendee, attendeeId, me, partner, isDoubles, paintingPoll, loading, refresh };
+    return { event, attendee, attendeeId, me, partner, isDoubles, paintingPoll, isReadOnly, loading, refresh };
 }

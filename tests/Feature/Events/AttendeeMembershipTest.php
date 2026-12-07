@@ -376,8 +376,22 @@ test('a removal is announced only while the event is open or under way', functio
     'published' => [EventStatus::Published, true],
     'active' => [EventStatus::Active, true],
     'completed' => [EventStatus::Completed, false],
-    'cancelled' => [EventStatus::Cancelled, false],
 ]);
+
+test('a removal from a cancelled event, made by an admin, is announced to nobody', function () {
+    Notification::fake();
+
+    [$event, $attendee] = teamOfOneSoFar();
+    $event->update(['status' => EventStatus::Cancelled]);
+    $partner = User::factory()->create();
+    partnerIn($attendee, $partner);
+
+    // The API takes no writes to a Cancelled Event; Filament is the way in.
+    app(RemoveAttendeeMember::class)->execute($attendee, $partner, User::factory()->admin()->create());
+
+    expect($attendee->members()->whereKey($partner->id)->exists())->toBeFalse();
+    Notification::assertNothingSent();
+});
 
 test('nobody is told when the removal rolls back', function () {
     Notification::fake();

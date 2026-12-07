@@ -54,6 +54,11 @@ const isBye = computed(() => game.value?.is_bye === true);
  */
 const resultsOpen = computed(() => event.value?.status === 'active' || event.value?.status === 'completed');
 
+/** Why there is no form: not under way yet, or called off for good. */
+const resultsClosedNotice = computed(() => event.value?.status === 'cancelled'
+  ? 'This event was cancelled, so results are no longer taken.'
+  : 'Results can be entered once the event is under way.');
+
 /** The result as entered, or null until every input holds a number. */
 const scores = ref<Scores | null>(null);
 const submitting = ref(false);
@@ -188,7 +193,7 @@ async function submit(): Promise<void> {
         data-testid="results-not-open"
         class="text-sm text-muted-foreground-1"
       >
-        Results can be entered once the event is under way.
+        {{ resultsClosedNotice }}
       </p>
 
       <form
