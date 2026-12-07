@@ -56,7 +56,7 @@ class StoreAttendeeMemberController extends Controller
 
         Gate::authorize('changeMembers', $attendee);
 
-        $event->ensureIsNotDraft();
+        $event->ensureTakesEntries();
 
         /** @var array{name?: string|null, email: string, faction_id?: int|null, army_list?: string|null} $player */
         $player = $request->validated();

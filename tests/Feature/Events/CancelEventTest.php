@@ -1,11 +1,18 @@
 <?php
 
 use App\Actions\Events\CancelEvent;
+use App\Actions\Events\SendEventInvite;
+use App\Enums\EventInviteRole;
 use App\Enums\EventStatus;
+use App\Enums\RegistrationMode;
+use App\Exceptions\EventIsCancelled;
 use App\Models\Event;
+use App\Models\EventAttendee;
+use App\Models\Faction;
 use App\Models\Round;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 test('the lead organiser cancels an event, saying why, and gets it back as they now see it', function (EventStatus $status) {
@@ -152,4 +159,75 @@ test('a cancelled event is not listed', function () {
     $this->getJson(route('events.index'))
         ->assertSuccessful()
         ->assertJsonCount(0, 'data');
+});
+
+/**
+ * A cancelled doubles Event that was open for entry until it was called off.
+ *
+ * @return array{0: Event, 1: Faction}
+ */
+function cancelledOpenEvent(): array
+{
+    $event = Event::factory()->cancelled()->create([
+        'attendee_size' => 2,
+        'registration_mode' => RegistrationMode::Open,
+        'registration_closes_at' => now()->addWeek(),
+    ]);
+
+    return [$event, Faction::factory()->create(['game_system_id' => $event->game_system_id])];
+}
+
+test('nobody enters a cancelled event, and nobody is offered to', function (bool $asOrganiser) {
+    Notification::fake();
+
+    [$event, $faction] = cancelledOpenEvent();
+    $user = $asOrganiser ? organiserOf($event) : User::factory()->create();
+
+    $this->actingAs($user)
+        ->getJson(route('events.show', $event))
+        ->assertJsonPath('data.viewer.permissions.register', false);
+
+    $this->actingAs($user)
+        ->postJson(route('events.attendees.store', ['event' => $event->slug]), [
+            'name' => 'Sons of Terra',
+            'players' => [
+                ['email' => $user->email, 'faction_id' => $faction->id],
+                ['name' => 'Tarik Torgaddon', 'email' => 'tarik@example.com', 'faction_id' => $faction->id],
+            ],
+        ])
+        ->assertForbidden()
+        ->assertJsonPath('message', 'This event was cancelled, so nobody can enter it.');
+
+    expect($event->attendees()->count())->toBe(0);
+})->with(['a player' => false, 'an organiser' => true]);
+
+test('a captain cannot add a partner to a team in a cancelled event', function () {
+    Notification::fake();
+
+    [$event, $faction] = cancelledOpenEvent();
+    $captain = User::factory()->create();
+    $attendee = EventAttendee::factory()->for($event)->withMember($captain)->create();
+
+    $this->actingAs($captain)
+        ->postJson(route('events.attendees.members.store', ['event' => $event->slug, 'attendee' => $attendee->id]), [
+            'email' => 'tarik@example.com',
+            'faction_id' => $faction->id,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'This event was cancelled, so nobody can enter it.');
+
+    expect($attendee->fresh()->members)->toHaveCount(1);
+    Notification::assertNothingSent();
+});
+
+test('nobody is invited into a cancelled event', function () {
+    Notification::fake();
+
+    [$event] = cancelledOpenEvent();
+
+    expect(fn () => app(SendEventInvite::class)->handle($event, 'late@example.com', EventInviteRole::Captain))
+        ->toThrow(EventIsCancelled::class);
+
+    expect($event->invites()->count())->toBe(0);
+    Notification::assertNothingSent();
 });

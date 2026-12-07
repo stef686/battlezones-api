@@ -32,7 +32,7 @@ class RegisterAttendee
         ?string $name = null,
         ?Allegiance $allegiance = null,
     ): EventAttendee {
-        $event->ensureIsNotDraft();
+        $event->ensureTakesEntries();
 
         return DB::transaction(function () use ($event, $players, $registeredBy, $name, $allegiance): EventAttendee {
             // Read again here for the same reason as the place count: Round 1
