@@ -367,12 +367,16 @@ describe('entering a result from the game', () => {
         expect(view.get('[data-testid="enter-result"]').attributes('href')).toBe(`/events/${EVENT_SLUG}/games/18/result`);
     });
 
-    it('offers no way in once the game has a result, since correcting it is not built here yet', async () => {
-        stubEverything({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() } });
+    it('offers an organiser a way to correct a game that has a result, in any round', async () => {
+        stubEverything({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: { data: { ...GAME.data, round: { ...GAME.data.round, status: 'draft' } } } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+        });
 
         const view = await mountGame();
 
-        expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
+        expect(view.get('[data-testid="enter-result"]').attributes('href')).toBe(`/events/${EVENT_SLUG}/games/18/result`);
+        expect(view.get('[data-testid="enter-result"]').text()).toContain('Correct the result');
     });
 
     it('offers no way in while the round is a draft', async () => {

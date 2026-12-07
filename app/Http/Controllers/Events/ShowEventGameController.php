@@ -15,7 +15,7 @@ use Knuckles\Scribe\Attributes\UrlParam;
 #[Group('Events', 'APIs for Events')]
 class ShowEventGameController extends Controller
 {
-    #[Endpoint('Show Event Game', 'Game detail with full score breakdown and army lists. Before the Event is Active or Completed, only its Organisers can read its Games; anyone else gets a 404. Games in a Draft round are visible to Organisers only.')]
+    #[Endpoint('Show Event Game', 'Game detail with full score breakdown and army lists. Before the Event is Active or Completed, only its Organisers can read its Games; anyone else gets a 404. Games in a Draft round are visible to Organisers only. An Organiser is also sent `result.flag`, the open flag\'s reason, who raised it and when, or null; nobody else gets the key.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('id', 'integer', 'The id of the game.', example: 1)]
     #[Response(['data' => [
@@ -29,7 +29,8 @@ class ShowEventGameController extends Controller
             'submitted_by' => ['id' => 12, 'name' => 'Ada Lovelace'],
             'edited_at' => null,
             'edited_by' => null,
-            'is_flagged' => false,
+            'is_flagged' => true,
+            'flag' => ['reason' => 'The scores went in the wrong way round.', 'flagged_by' => ['id' => 14, 'name' => 'Alan Turing'], 'flagged_at' => '2026-09-12T14:20:00+00:00'],
         ],
         'attendees' => [[
             'id' => 9,
@@ -48,7 +49,7 @@ class ShowEventGameController extends Controller
         // pairings are not until it is under way.
         abort_unless($event->hasRoundsVisibleTo($viewer), 404);
 
-        $game->load(['round.event.scoreTypes', 'attendees.memberships.user', 'attendees.memberships.faction', 'scores.scoreType', 'submittedBy', 'editedBy', 'openResultFlag']);
+        $game->load(GameDetailResource::RELATIONS);
 
         abort_unless($game->round->event_id === $event->id, 404);
         abort_if($game->round->isDraft() && ! $event->isOrganisedBy($viewer), 404);

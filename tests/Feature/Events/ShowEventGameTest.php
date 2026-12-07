@@ -216,3 +216,60 @@ test('a guest cannot read the pairings of a published event one game at a time',
     $this->getJson(route('events.games.show', ['event' => $event->slug, 'game' => $game->id]))
         ->assertNotFound();
 });
+
+test('an organiser reading a flagged game is told the flag: why, by whom and when', function () {
+    [$event, $game, , , $player] = submittedGame();
+
+    $this->actingAs($player)
+        ->postJson(route('events.games.flag.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'reason' => 'The scores went in the wrong way round.',
+        ])
+        ->assertSuccessful();
+
+    $this->actingAs(coOrganiserOf($event))
+        ->getJson(route('events.games.show', ['event' => $event->slug, 'game' => $game->id]))
+        ->assertSuccessful()
+        ->assertJsonPath('data.result.is_flagged', true)
+        ->assertJsonPath('data.result.flag.reason', 'The scores went in the wrong way round.')
+        ->assertJsonPath('data.result.flag.flagged_by.id', $player->id)
+        ->assertJsonPath('data.result.flag.flagged_by.name', $player->name)
+        ->assertJsonStructure(['data' => ['result' => ['flag' => ['flagged_at']]]]);
+});
+
+test('an organiser reading a game with no open flag is told there is none', function () {
+    [$event, $game] = submittedGame();
+
+    $result = $this->actingAs(coOrganiserOf($event))
+        ->getJson(route('events.games.show', ['event' => $event->slug, 'game' => $game->id]))
+        ->assertSuccessful()
+        ->json('data.result');
+
+    expect($result)->toHaveKey('flag')
+        ->and($result['flag'])->toBeNull();
+});
+
+test('nobody but an organiser is told what a flag says, only that there is one', function () {
+    [$event, $game, , $theirs, $player] = submittedGame();
+
+    $this->actingAs($player)
+        ->postJson(route('events.games.flag.store', ['event' => $event->slug, 'game' => $game->id]), [
+            'reason' => 'The scores went in the wrong way round.',
+        ])
+        ->assertSuccessful();
+
+    $url = route('events.games.show', ['event' => $event->slug, 'game' => $game->id]);
+
+    foreach ([$player, $theirs->memberships()->first()->user, User::factory()->create()] as $reader) {
+        $this->actingAs($reader)
+            ->getJson($url)
+            ->assertSuccessful()
+            ->assertJsonPath('data.result.is_flagged', true)
+            ->assertJsonMissingPath('data.result.flag');
+    }
+
+    $this->actingAs($player)
+        ->getJson(route('events.my-game.show', ['event' => $event->slug]))
+        ->assertSuccessful()
+        ->assertJsonPath('data.result.is_flagged', true)
+        ->assertJsonMissingPath('data.result.flag');
+});

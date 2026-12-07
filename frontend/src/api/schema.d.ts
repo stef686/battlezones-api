@@ -693,7 +693,7 @@ export interface paths {
         };
         /**
          * Show Event Game
-         * @description Game detail with full score breakdown and army lists. Before the Event is Active or Completed, only its Organisers can read its Games; anyone else gets a 404. Games in a Draft round are visible to Organisers only.
+         * @description Game detail with full score breakdown and army lists. Before the Event is Active or Completed, only its Organisers can read its Games; anyone else gets a 404. Games in a Draft round are visible to Organisers only. An Organiser is also sent `result.flag`, the open flag's reason, who raised it and when, or null; nobody else gets the key.
          */
         get: operations["showEventGame"];
         put?: never;
@@ -4189,6 +4189,14 @@ export interface operations {
                                 edited_at?: string | null;
                                 edited_by?: string | null;
                                 is_flagged?: boolean;
+                                flag?: {
+                                    reason?: string;
+                                    flagged_by?: {
+                                        id?: number;
+                                        name?: string;
+                                    };
+                                    flagged_at?: string;
+                                };
                             };
                             attendees?: {
                                 id?: number;
@@ -6268,6 +6276,7 @@ export interface operations {
                                 edited_at?: string | null;
                                 edited_by?: string | null;
                                 is_flagged?: boolean;
+                                flag?: string | null;
                             };
                             attendees?: {
                                 id?: number;
