@@ -5624,7 +5624,7 @@ paths:
     put:
       summary: 'Correct a Game Result'
       operationId: correctAGameResult
-      description: 'Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.'
+      description: 'Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. In a Knockout, once the next Round is paired, a correction that changes who went through or leaves the Game level is refused. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.'
       parameters: []
       responses:
         200:
@@ -5747,21 +5747,30 @@ paths:
                   message:
                     type: string
         422:
-          description: 'The scores failed validation, or the Game has no Result yet to correct: a first entry is submitted instead.'
+          description: ''
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                  errors:
+                oneOf:
+                  -
+                    description: 'The scores failed validation, or the Game has no Result yet to correct: a first entry is submitted instead.'
                     type: object
                     properties:
-                      game:
-                        type: array
-                        items:
-                          type: string
+                      message:
+                        type: string
+                      errors:
+                        type: object
+                        properties:
+                          game:
+                            type: array
+                            items:
+                              type: string
+                  -
+                    description: 'A Knockout Game whose next Round is paired, corrected so that someone else, or nobody, goes through.'
+                    type: object
+                    properties:
+                      message:
+                        type: string
       tags:
         - Events
       requestBody:
