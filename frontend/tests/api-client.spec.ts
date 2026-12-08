@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClient } from '@/api/client';
-import { ApiError } from '@/api/errors';
+import { ApiError, formFailure, normaliseResponse } from '@/api/errors';
 import { InMemoryTokenStorage } from '@/api/token-storage';
 
 interface StubResponse {
@@ -290,5 +290,28 @@ describe('uploads', () => {
         // Set by the browser, boundary and all: setting it by hand produces a
         // multipart body the server cannot parse.
         expect((init.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+    });
+});
+
+describe('what a form says about a failure', () => {
+    it('puts validation messages under the fields the form shows, and says nothing twice', () => {
+        const caught = normaliseResponse(422, { message: 'The email is invalid.', errors: { email: ['The email is invalid.'] } });
+
+        expect(formFailure(caught, 'Could not save.', ['email', 'name'])).toEqual({
+            message: null,
+            fields: { email: ['The email is invalid.'] },
+        });
+    });
+
+    it('says a refusal once when it names no field the form shows', () => {
+        const draft = normaliseResponse(422, { message: 'Publish the event first.' });
+        const elsewhere = normaliseResponse(422, { message: 'The role is invalid.', errors: { role: ['The role is invalid.'] } });
+
+        expect(formFailure(draft, 'Could not save.', ['email']).message).toBe('Publish the event first.');
+        expect(formFailure(elsewhere, 'Could not save.', ['email']).message).toBe('The role is invalid.');
+    });
+
+    it('falls back to its own words for a failure that is not the api\'s', () => {
+        expect(formFailure(new Error('boom'), 'Could not save.', ['email'])).toEqual({ message: 'Could not save.', fields: {} });
     });
 });

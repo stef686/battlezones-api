@@ -55,7 +55,7 @@ async function add(): Promise<void> {
       faction_id: factionId.value === '' ? null : Number(factionId.value),
     });
   } catch (caught) {
-    failure.value = formFailure(caught, 'They could not be added.');
+    failure.value = formFailure(caught, 'They could not be added.', ['name', 'email', 'faction_id']);
 
     return;
   } finally {

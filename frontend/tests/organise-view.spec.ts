@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Router } from 'vue-router';
 
 import { createApiClient } from '@/api';
+import { keys } from '@/api/keys';
 import { InMemoryTokenStorage } from '@/api/token-storage';
 import { createAppRouter } from '@/router';
 import { useSessionStore } from '@/stores/session';
@@ -695,6 +696,73 @@ describe('inviting a captain', () => {
         await flushPromises();
 
         expect(view.get('[data-testid="invite-captain-error"]').text()).toBe('Publish the event first.');
+    });
+
+    it('names the account the invite went to, which may not be the name typed', async () => {
+        stubApi({
+            [INVITE_PATH]: { status: 201, body: inviteBody('Ada King') },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="invite-captain-email"]').setValue('ada@example.com');
+        await view.get('[data-testid="invite-captain-name"]').setValue('Ada Lovelace');
+        await view.get('[data-testid="invite-captain-form"]').trigger('submit');
+        await flushPromises();
+
+        expect(view.get('[data-testid="invite-captain-sent"]').text()).toBe('Invite sent to Ada King.');
+    });
+
+    it('says up front that a draft must be published before anybody can be invited', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, status: 'draft' } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="invite-captain-form"]').text()).toContain('Invites go out once the event is published.');
+    });
+
+    it('is not offered once the event has finished', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, status: 'completed' } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="invite-captain-form"]').exists()).toBe(false);
+    });
+
+    it('starts afresh on another event, carrying over neither the address nor the last confirmation', async () => {
+        const OTHER_SLUG = 'another-event';
+
+        stubApi({
+            [INVITE_PATH]: { status: 201, body: inviteBody(null) },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+            [`/api/events/${OTHER_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, slug: OTHER_SLUG } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="invite-captain-email"]').setValue('ada@example.com');
+        await view.get('[data-testid="invite-captain-form"]').trigger('submit');
+        await flushPromises();
+        await view.get('[data-testid="invite-captain-email"]').setValue('half-typed@');
+
+        // Already read, as it is after visiting it, so the hub never drops to
+        // Loading and nothing about the screen remounts the form by itself.
+        queryClient.setQueryData(keys.event(OTHER_SLUG), { ...eventBody().data, slug: OTHER_SLUG });
+
+        await view.setProps({ eventSlug: OTHER_SLUG } as never);
+        await flushPromises();
+
+        expect(view.find('[data-testid="invite-captain-sent"]').exists()).toBe(false);
+        expect(view.get<HTMLInputElement>('[data-testid="invite-captain-email"]').element.value).toBe('');
     });
 
     it('is not offered on a cancelled event', async () => {

@@ -165,18 +165,21 @@ export interface FormFailure {
 }
 
 /**
- * A caught failure as a form shows it: validation messages under their
- * fields, anything else said once. A 422 with no field to put its message
- * under ("Publish the event first.") is said once too, or the form would fail
- * without a word. Something that is not an ApiError at all still gets the
- * fallback, for the same reason.
+ * A caught failure as a form shows it: validation messages under the fields
+ * the form shows, anything else said once. A 422 naming no field the form
+ * shows ("Publish the event first.", or a key it has no input for) is said
+ * once too, or the form would fail without a word. Something that is not an
+ * ApiError at all still gets the fallback, for the same reason.
+ *
+ * @param shownFields the fields the form has an input for, as the API names them
  */
-export function formFailure(caught: unknown, fallback: string): FormFailure {
+export function formFailure(caught: unknown, fallback: string, shownFields: readonly string[]): FormFailure {
     if (!(caught instanceof ApiError)) {
         return { message: fallback, fields: {} };
     }
 
-    const saidUnderFields = caught.kind === 'validation' && Object.keys(caught.fields).length > 0;
+    const saidUnderFields = caught.kind === 'validation'
+        && Object.keys(caught.fields).some((field) => shownFields.includes(field));
 
     return { message: saidUnderFields ? null : caught.message, fields: caught.fields };
 }

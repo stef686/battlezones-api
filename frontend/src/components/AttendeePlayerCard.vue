@@ -145,7 +145,7 @@ async function save(): Promise<void> {
     savedAs.value = submitted;
     emit('changed');
   } catch (caught) {
-    failure.value = formFailure(caught, 'Their details could not be saved.');
+    failure.value = formFailure(caught, 'Their details could not be saved.', ['name', 'email', 'faction_id']);
   } finally {
     saving.value = false;
   }
@@ -166,7 +166,7 @@ async function resend(): Promise<void> {
     await resendMemberInvite(client, props.eventSlug, props.attendeeId, props.member.membership_id);
     resent.value = true;
   } catch (caught) {
-    failure.value = formFailure(caught, 'The invitation could not be sent.');
+    failure.value = formFailure(caught, 'The invitation could not be sent.', ['name', 'email', 'faction_id']);
   } finally {
     resending.value = false;
   }
