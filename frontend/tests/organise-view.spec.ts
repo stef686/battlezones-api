@@ -27,6 +27,7 @@ function eventBody(organise = true, roundCount: number | null = null) {
             max_attendees: null,
             attendee_size: 2,
             requires_allegiance: true,
+            registration_mode: 'open',
             registration_closes_at: null,
             is_full: false,
             game_system: null,
@@ -522,6 +523,29 @@ describe('publishing a draft', () => {
         const publish = fetch.mock.calls.find(([url]) => String(url).endsWith('/publish'));
         expect(publish?.[1]?.method).toBe('POST');
         expect(view.find('[data-testid="publish-card"]').exists()).toBe(false);
+    });
+
+    it('says who may enter, linking to settings, without holding the button', async () => {
+        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: draftBody({ registration_mode: 'invite_only' }) } });
+
+        const view = mountView();
+        await flushPromises();
+
+        const entry = view.get('[data-testid="publish-entry"]');
+        expect(entry.text()).toContain('Entry: Invite only');
+        expect(entry.get('a').text()).toBe('Change');
+        expect(entry.get('a').attributes('href')).toBe(`/events/${EVENT_SLUG}/organise/settings`);
+        expect(view.find('[data-testid^="publish-check-registration"]').exists()).toBe(false);
+        expect(view.get('[data-testid="publish-button"]').attributes('disabled')).toBeUndefined();
+    });
+
+    it('says an open event is open', async () => {
+        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: draftBody() } });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="publish-entry"]').text()).toContain('Entry: Open');
     });
 
     it('holds the button until every check passes, pointing at where each is fixed', async () => {

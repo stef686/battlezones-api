@@ -60,6 +60,9 @@ export interface EventBanner {
     small: string;
 }
 
+/** Who may enter: anyone, or only those holding an Invite to the Event. */
+export type RegistrationMode = 'open' | 'invite_only';
+
 export interface EventSummary {
     id: number;
     name: string;
@@ -92,6 +95,8 @@ export interface EventSummary {
      * Sent with a single Event read for its viewer, never on a listing.
      */
     round_count?: number | null;
+    /** Who may enter from now on. Never changes who is already in. */
+    registration_mode: RegistrationMode;
     registration_closes_at: string | null;
     attendees_count?: number;
     is_full: boolean;
@@ -265,6 +270,8 @@ export interface EventChanges {
     max_attendees?: number | null;
     /** The Event Colour, editable whatever the Event's state. Null for the platform colour. */
     colour?: string | null;
+    /** Who may enter from now on, editable whatever the Event's state. */
+    registration_mode?: RegistrationMode;
     /** An IANA zone. Refused by the API once the Event has a Schedule block. */
     timezone?: string;
     /** Refused by the API once anybody has entered. */

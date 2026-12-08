@@ -70,6 +70,15 @@ whether the server knows those depends on how its PHP was packaged (Ubuntu 24.04
 presentation only: nothing is computed from it, nothing is built against it, and no credential or
 link carries it, so there is no state at which changing it strands anything.
 
+## Amendment: the Registration Mode is always editable
+
+`registration_mode` (`open` or `invite_only`) is accepted unconditionally, in every status the
+PATCH takes — Draft included, so an Organiser can make an Event Invite only before publishing it.
+It governs who may enter **from now on**, never who is already in: switching to Invite only leaves
+every Attendee where they are, and switching back to Open restricts nothing. So, like the Event
+Colour, there is no state at which changing it strands anything. An Organiser who wants someone out
+deletes their Attendee; Organisers may always enter people, whatever the mode.
+
 ## Consequences
 
 - **Moving an Event's dates does not move its Schedule blocks.** `EventScheduleBlock` stores

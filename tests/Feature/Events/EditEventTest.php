@@ -1,10 +1,15 @@
 <?php
 
+use App\Actions\Events\SendEventInvite;
+use App\Enums\EventInviteRole;
+use App\Enums\RegistrationMode;
 use App\Models\Event;
 use App\Models\EventAttendee;
+use App\Models\EventInvite;
 use App\Models\EventScheduleBlock;
 use App\Models\GameSystem;
 use App\Models\User;
+use Illuminate\Support\Facades\Notification;
 
 test('an organiser edits the event a player reads', function () {
     $event = Event::factory()->published()->create([
@@ -232,3 +237,72 @@ test('a timezone must be an iana identifier', function (string $timezone) {
         ->patchJson(route('events.update', ['event' => $event->slug]), ['timezone' => $timezone])
         ->assertJsonValidationErrors(['timezone']);
 })->with(['Croydon/High Street', 'GMT+1', '']);
+
+test('any organiser sets who may enter, whatever state the event is in', function (string $status, Closure $organiserOf) {
+    $event = Event::factory()->create(['status' => $status]);
+    $organiser = $organiserOf($event);
+
+    $this->actingAs($organiser)
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['registration_mode' => 'invite_only'])
+        ->assertSuccessful()
+        ->assertJsonPath('data.registration_mode', 'invite_only');
+
+    expect($event->refresh()->registration_mode)->toBe(RegistrationMode::InviteOnly);
+
+    $this->actingAs($organiser)
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['registration_mode' => 'open'])
+        ->assertSuccessful()
+        ->assertJsonPath('data.registration_mode', 'open');
+})->with([
+    'draft' => ['draft'],
+    'published' => ['published'],
+    'active' => ['active'],
+    'completed' => ['completed'],
+])->with([
+    'the lead organiser' => [fn (Event $event): User => organiserOf($event)],
+    'a co-organiser' => [fn (Event $event): User => coOrganiserOf($event)],
+]);
+
+test('who may enter is open or invite only, and nothing else', function () {
+    $event = Event::factory()->published()->create();
+
+    $this->actingAs(organiserOf($event))
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['registration_mode' => 'members_only'])
+        ->assertJsonValidationErrors(['registration_mode']);
+});
+
+test('only an organiser may set who may enter', function () {
+    $event = Event::factory()->published()->create();
+
+    $this->actingAs(User::factory()->create())
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['registration_mode' => 'invite_only'])
+        ->assertForbidden();
+
+    expect($event->refresh()->registration_mode)->toBe(RegistrationMode::Open);
+});
+
+test('going invite only keeps everyone already entered, and lets in only those holding an invite', function () {
+    Notification::fake();
+
+    $event = Event::factory()->published()->create();
+    $attendee = EventAttendee::factory()->for($event)->withMember()->create();
+    $stranger = User::factory()->create();
+    $expiredInvitee = User::factory()->create();
+    $claimedInvitee = User::factory()->create();
+
+    app(SendEventInvite::class)->handle($event, $expiredInvitee->email, EventInviteRole::Captain);
+    app(SendEventInvite::class)->handle($event, $claimedInvitee->email, EventInviteRole::Captain);
+    EventInvite::query()->where('user_id', $expiredInvitee->id)->update(['expires_at' => now()->subDay()]);
+    EventInvite::query()->where('user_id', $claimedInvitee->id)->update(['revoked_at' => now(), 'token' => null]);
+
+    $this->actingAs(organiserOf($event))
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['registration_mode' => 'invite_only'])
+        ->assertSuccessful();
+
+    $event->refresh();
+
+    expect($event->attendees()->whereKey($attendee->id)->whereNull('dropped_at')->exists())->toBeTrue()
+        ->and($stranger->can('register', $event))->toBeFalse()
+        ->and($expiredInvitee->can('register', $event))->toBeTrue()
+        ->and($claimedInvitee->can('register', $event))->toBeTrue();
+});

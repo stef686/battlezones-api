@@ -28,6 +28,7 @@ function eventBody(organise = true, overrides: Record<string, unknown> = {}) {
             requires_allegiance: true,
             timezone: 'Europe/London',
             timezone_is_fixed: false,
+            registration_mode: 'open',
             registration_closes_at: null,
             attendees_count: 18,
             is_full: false,
@@ -362,6 +363,66 @@ describe('the event settings screen', () => {
 
         expect(view.get('[data-testid="missing"]').text().toLowerCase()).toContain('not found');
         expect(view.find('[data-testid="event-name"]').exists()).toBe(false);
+    });
+});
+
+describe('who may enter, in settings', () => {
+    function patchBody(fetch: ReturnType<typeof stubApi>): unknown {
+        const patch = fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH');
+
+        return JSON.parse(String((patch?.[1] as RequestInit).body));
+    }
+
+    it('opens on who the event lets in', async () => {
+        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, { registration_mode: 'invite_only' }) } });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get<HTMLInputElement>('[data-testid="settings-registration-mode-invite_only"]').element.checked).toBe(true);
+        expect(view.get<HTMLInputElement>('[data-testid="settings-registration-mode-open"]').element.checked).toBe(false);
+    });
+
+    it('makes the event invite only, sending only that', async () => {
+        const fetch = stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+            [`PATCH /api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, { registration_mode: 'invite_only' }) },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="settings-registration-mode-invite_only"]').setValue(true);
+        await view.get('[data-testid="settings-save"]').trigger('submit');
+        await flushPromises();
+
+        expect(patchBody(fetch)).toEqual({ registration_mode: 'invite_only' });
+        expect(view.get('[data-testid="settings-saved"]').text()).toContain('Saved');
+    });
+
+    it('tells the organiser that everyone already entered keeps their place', async () => {
+        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, { attendees_count: 18 }) } });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="settings-registration-mode-keeps-entries"]').exists()).toBe(false);
+
+        await view.get('[data-testid="settings-registration-mode-invite_only"]').setValue(true);
+
+        expect(view.get('[data-testid="settings-registration-mode-keeps-entries"]').text())
+            .toBe('Everyone already entered keeps their place.');
+    });
+
+    it('says nothing about places when nobody has entered', async () => {
+        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, { attendees_count: 0 }) } });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="settings-registration-mode-invite_only"]').setValue(true);
+
+        expect(view.find('[data-testid="settings-registration-mode-keeps-entries"]').exists()).toBe(false);
     });
 });
 

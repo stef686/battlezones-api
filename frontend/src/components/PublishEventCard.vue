@@ -23,6 +23,7 @@ import { keys } from '@/api/keys';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import { registrationModeLabel } from '@/lib/event-fields';
 import { publishChecklist } from '@/lib/publishing';
 
 const props = defineProps<{ event: EventSummary }>();
@@ -33,6 +34,12 @@ const queryClient = useQueryClient();
 const checks = computed(() => publishChecklist(props.event));
 const mayPublish = computed(() => props.event.viewer?.permissions.publish === true);
 const ready = computed(() => checks.value.every((check) => check.met));
+
+/**
+ * The wizard always creates an Open Event, so who may enter is put in front
+ * of the Lead before Players can find it. Not a check: either mode publishes.
+ */
+const settings = computed(() => ({ name: 'event-settings', params: { eventSlug: props.event.slug } }));
 
 const confirming = ref(false);
 const publishing = ref(false);
@@ -111,6 +118,19 @@ async function publish(): Promise<void> {
         </RouterLink>
       </li>
     </ul>
+
+    <p
+      data-testid="publish-entry"
+      class="text-sm text-muted-foreground-1"
+    >
+      Entry: {{ registrationModeLabel(event.registration_mode) }} ·
+      <RouterLink
+        :to="settings"
+        class="font-medium text-primary hover:underline focus:underline focus:outline-hidden"
+      >
+        Change
+      </RouterLink>
+    </p>
 
     <AppButton
       data-testid="publish-button"

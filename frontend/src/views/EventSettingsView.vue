@@ -25,6 +25,7 @@ import {
   uploadBanner,
   type EventChanges,
   type EventSummary,
+  type RegistrationMode,
 } from '@/api/events';
 import { keys } from '@/api/keys';
 import AppAlert from '@/components/AppAlert.vue';
@@ -36,6 +37,7 @@ import EventColourField from '@/components/EventColourField.vue';
 import EventDetailsFields from '@/components/EventDetailsFields.vue';
 import EventVenueFields from '@/components/EventVenueFields.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
+import RegistrationModeField from '@/components/RegistrationModeField.vue';
 import TextField from '@/components/TextField.vue';
 import TimezoneField from '@/components/TimezoneField.vue';
 import { reanchored } from '@/lib/dates';
@@ -63,6 +65,7 @@ interface Form {
   details: EventDetails;
   description: string;
   registration_closes_at: string;
+  registration_mode: RegistrationMode;
   venue: EventVenue;
   colour: string | null;
   timezone: string;
@@ -77,6 +80,7 @@ function formOf(loaded: EventSummary): Form {
     },
     description: loaded.description ?? '',
     registration_closes_at: localMoment(loaded.registration_closes_at),
+    registration_mode: loaded.registration_mode,
     venue: {
       venue_name: loaded.venue.name ?? '',
       venue_address: loaded.venue.address ?? '',
@@ -138,6 +142,9 @@ const changes = computed<EventChanges>(() => {
     changed.colour = form.value.colour;
   }
 
+  if (form.value.registration_mode !== saved.value.registration_mode) {
+    changed.registration_mode = form.value.registration_mode;
+  }
 
   for (const field of ['starts_at', 'ends_at', 'registration_closes_at'] as const) {
     if (current[field] !== original[field]) {
@@ -207,6 +214,14 @@ async function save(): Promise<void> {
 const timezoneFixedReason = computed(() => (event.value?.timezone_is_fixed === true
   ? 'The timezone is fixed now the event has a schedule: every block\'s time is written in it.'
   : null));
+
+/**
+ * Going Invite only over an entered field shuts nobody out: it governs who may
+ * enter from now on. Said as the switch is made, before the Organiser worries.
+ */
+const keepsEntries = computed(() => form.value?.registration_mode === 'invite_only'
+  && saved.value?.registration_mode === 'open'
+  && (event.value?.attendees_count ?? 0) > 0);
 
 const banner = computed(() => event.value?.banner ?? null);
 const bannerBusy = ref(false);
@@ -418,6 +433,12 @@ function localMoment(iso: string | null): string {
           type="datetime-local"
           testid="settings-registration-closes-at"
           :errors="errors.registration_closes_at"
+        />
+
+        <RegistrationModeField
+          v-model="form.registration_mode"
+          :keeps-entries="keepsEntries"
+          :errors="errors.registration_mode"
         />
 
         <EventVenueFields

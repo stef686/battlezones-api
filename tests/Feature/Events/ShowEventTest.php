@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\EventOrganiserRole;
+use App\Enums\RegistrationMode;
 use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\EventDocument;
@@ -168,4 +169,12 @@ test('an appointed Organiser who does not lead cannot manage Organisers', functi
         ->assertJsonPath('data.viewer.is_lead_organiser', false)
         ->assertJsonPath('data.viewer.permissions.organise', true)
         ->assertJsonPath('data.viewer.permissions.manage_organisers', false);
+});
+
+test('anyone reads who may enter the event', function () {
+    $event = Event::factory()->published()->create(['registration_mode' => RegistrationMode::InviteOnly]);
+
+    $this->getJson(route('events.show', $event))
+        ->assertSuccessful()
+        ->assertJsonPath('data.registration_mode', 'invite_only');
 });

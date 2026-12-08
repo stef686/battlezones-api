@@ -3281,6 +3281,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -3392,6 +3393,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -3552,6 +3554,11 @@ export interface operations {
                     max_attendees?: number;
                     /** @description The Event Colour, as a lowercase #rrggbb hex. Null for the platform colour. */
                     colour?: string;
+                    /**
+                     * @description Who may enter from now on: `open` for anyone, `invite_only` for those holding an Invite. Never removes anyone already entered.
+                     * @enum {string}
+                     */
+                    registration_mode?: "open" | "invite_only";
                     /** @description The Game System the Event is played under. Refused once anybody has entered. */
                     game_system_id?: number;
                     /** @description How many Players make up an Attendee: 1 for singles, up to 8. Refused once anybody has entered. */
@@ -3586,6 +3593,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -5630,6 +5638,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -5732,6 +5741,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -5794,6 +5804,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -5863,6 +5874,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -5949,6 +5961,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {
@@ -6025,6 +6038,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
                             venue?: {

@@ -9,7 +9,7 @@
  * datetime-local into an ISO moment and a points field into a number is the
  * sending screen's business, because only it knows the endpoint.
  */
-import type { PairingFormat } from '@/api/events';
+import type { PairingFormat, RegistrationMode } from '@/api/events';
 import type { ScoreType, ScoreTypeChange } from '@/api/score-types';
 
 /** Edited by `EventDetailsFields`. Moments are `YYYY-MM-DDTHH:mm`, as a datetime-local input holds them. */
@@ -76,6 +76,17 @@ export interface EventPlay {
 /** How a pairing format reads. */
 export function pairingFormatLabel(format: PairingFormat): string {
     return PAIRING_FORMATS.find((candidate) => candidate.value === format)?.label ?? format;
+}
+
+/** Who may enter an Event, as Settings offers the choice. */
+export const REGISTRATION_MODES: readonly { value: RegistrationMode; label: string; detail: string }[] = [
+    { value: 'open', label: 'Open', detail: 'anyone can enter' },
+    { value: 'invite_only', label: 'Invite only', detail: 'only people you invite can enter' },
+];
+
+/** How a Registration Mode reads. */
+export function registrationModeLabel(mode: RegistrationMode): string {
+    return REGISTRATION_MODES.find((candidate) => candidate.value === mode)?.label ?? mode;
 }
 
 /** How a team size reads: one Player is singles, anything more is a team of that size. */
