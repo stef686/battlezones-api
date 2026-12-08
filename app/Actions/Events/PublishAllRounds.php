@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * Robin's pairings follow the schedule rather than the Standings. They skip
  * the Draft review too: Round 1's review covered the field they follow from.
  *
- * Only the current Round's Players are told now. Each later Round tells its
+ * Only the current Round's Players are told now, and only if this made it
+ * Live: Players already told their game is up are not told again. Each later Round tells its
  * Players when it becomes current, as its last Result lands
  * (`StoreGameResultController`).
  */
@@ -40,7 +41,7 @@ class PublishAllRounds
      */
     public function execute(Event $event): Collection
     {
-        DB::transaction(function () use ($event): void {
+        $wasLive = DB::transaction(function () use ($event): array {
             $locked = Event::query()->whereKey($event->getKey())->lockForUpdate()->firstOrFail();
             $event->setRawAttributes($locked->getAttributes(), sync: true);
 
@@ -50,6 +51,8 @@ class PublishAllRounds
 
             $latest = Round::lockNumbered($event->getKey(), (int) $event->rounds()->max('number'))
                 ?? throw CannotPublishRound::roundOneNotPaired();
+
+            $wasLive = $event->rounds()->live()->pluck('id')->all();
 
             $published = false;
 
@@ -67,12 +70,14 @@ class PublishAllRounds
             if (! $published) {
                 throw CannotPublishRound::everyRoundPublished();
             }
+
+            return $wasLive;
         });
 
         $event->forgetCurrentRound();
         $current = $event->currentRound();
 
-        if ($current instanceof Round) {
+        if ($current instanceof Round && ! in_array($current->getKey(), $wasLive, true)) {
             NotifyRoundIsLive::dispatch($current, everyRoundPublished: true);
         }
 

@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\Events\RoundDetailResource;
 use App\Models\Event;
 use App\Models\Round;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Knuckles\Scribe\Attributes\Authenticated;
 use Knuckles\Scribe\Attributes\Endpoint;
@@ -48,19 +49,29 @@ class UnpublishRoundController extends Controller
     {
         Gate::authorize('organise', $event);
 
-        if ($event->pairing_format === PairingFormat::RoundRobin) {
-            $latestLive = (int) $event->rounds()->live()->max('number');
+        // The Event's row first, as Publish all takes it, then the Round's:
+        // a Publish all under way is waited for, and the Rounds it adds are
+        // seen, so no Draft is left between Live Rounds.
+        $round = DB::transaction(function () use ($event, $round): Round {
+            Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
+            $round = Round::query()->whereKey($round->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($latestLive > $round->number) {
-                throw CannotUnpublishRound::laterRoundLive($round->number, $latestLive);
+            if ($event->pairing_format === PairingFormat::RoundRobin) {
+                $latestLive = (int) $event->rounds()->live()->max('number');
+
+                if ($latestLive > $round->number) {
+                    throw CannotUnpublishRound::laterRoundLive($round->number, $latestLive);
+                }
             }
-        }
 
-        if ($round->hasResults()) {
-            throw RoundHasResults::cannotBeUnpublished($round->number);
-        }
+            if ($round->hasResults()) {
+                throw RoundHasResults::cannotBeUnpublished($round->number);
+            }
 
-        $round->update(['status' => RoundStatus::Draft]);
+            $round->update(['status' => RoundStatus::Draft]);
+
+            return $round;
+        });
 
         $round->loadDetail();
 

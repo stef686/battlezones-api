@@ -69,9 +69,10 @@ class FollowDropThroughLiveRounds
                 continue;
             }
 
-            $opponent = $this->scheduledOpponent($schedule->round($round->number), $attendee);
+            $pair = $this->scheduledPair($schedule->round($round->number), $attendee);
+            $opponent = $pair === null ? null : ($pair[0]->is($attendee) ? $pair[1] : $pair[0]);
 
-            if ($opponent === null || $opponent->isDropped()) {
+            if ($pair === null || $opponent === null || $opponent->isDropped()) {
                 $this->giveBye($round, $attendee);
 
                 continue;
@@ -80,7 +81,7 @@ class FollowDropThroughLiveRounds
             $strandedOn = $this->unplayedGameOf($round, $opponent);
 
             if ($strandedOn?->is_bye === true) {
-                $this->restoreGame($round, $strandedOn, $attendee);
+                $this->restoreGame($round, $strandedOn, $pair);
             }
         }
     }
@@ -116,20 +117,17 @@ class FollowDropThroughLiveRounds
     }
 
     /**
-     * Who the schedule gives this Attendee in a Round, or null where it gives
-     * them the Bye.
+     * The Game the schedule puts this Attendee in for a Round, in its order,
+     * or null where it gives them the Bye.
      *
      * @param  array{pairs: list<array{EventAttendee, EventAttendee}>, byes: list<EventAttendee>}  $slot
+     * @return array{EventAttendee, EventAttendee}|null
      */
-    private function scheduledOpponent(array $slot, EventAttendee $attendee): ?EventAttendee
+    private function scheduledPair(array $slot, EventAttendee $attendee): ?array
     {
-        foreach ($slot['pairs'] as [$home, $away]) {
-            if ($home->is($attendee)) {
-                return $away;
-            }
-
-            if ($away->is($attendee)) {
-                return $home;
+        foreach ($slot['pairs'] as $pair) {
+            if ($pair[0]->is($attendee) || $pair[1]->is($attendee)) {
+                return $pair;
             }
         }
 
@@ -147,15 +145,20 @@ class FollowDropThroughLiveRounds
     /**
      * The Bye the Drop left goes back to being the scheduled Game, at the
      * next free table: the opponent's table may since have gone to nobody,
-     * but other tables in the Round are not moved to make room.
+     * but other tables in the Round are not moved to make room. Both
+     * Attendees are seated afresh in the schedule's order, as pairing the
+     * Round would seat them.
+     *
+     * @param  array{EventAttendee, EventAttendee}  $pair
      */
-    private function restoreGame(Round $round, Game $bye, EventAttendee $attendee): void
+    private function restoreGame(Round $round, Game $bye, array $pair): void
     {
         $bye->scores()->delete();
         $bye->update([
             'is_bye' => false,
             'table_number' => ((int) $round->games()->max('table_number')) + 1,
         ]);
-        $bye->attendees()->attach($attendee->getKey());
+        $bye->attendees()->sync([]);
+        $bye->attendees()->attach([$pair[0]->getKey(), $pair[1]->getKey()]);
     }
 }

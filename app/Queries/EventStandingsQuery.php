@@ -24,6 +24,11 @@ use Illuminate\Support\Facades\DB;
  * stored position would have to be rewritten by every path that touches a
  * score — an Organiser's edit, a bye, a flag resolution — and the one that
  * forgets leaves an arrow pointing the wrong way for the rest of the Event.
+ *
+ * A Bye's Match Points are written when its Round is paired, but count only
+ * once play has reached its Round (`byesAheadOfPlay()`). A Round Robin may
+ * publish every Round at once, and otherwise every later Bye would be
+ * credited during Round 1.
  */
 class EventStandingsQuery
 {
@@ -170,6 +175,8 @@ class EventStandingsQuery
             ->leftJoin('game_scores', function ($join) use ($throughRoundNumber): void {
                 $join->on('game_scores.event_attendee_id', '=', 'event_attendees.id');
 
+                $join->whereNotIn('game_scores.game_id', $this->byesAheadOfPlay());
+
                 if ($throughRoundNumber !== null) {
                     $join->whereIn('game_scores.game_id', $this->gameIdsThroughRound($throughRoundNumber));
                 }
@@ -223,6 +230,22 @@ class EventStandingsQuery
     }
 
     /**
+     * The Byes in Rounds play has not reached: every Round after the current
+     * one, Drafts included, or every Round while none is Live. Their Match
+     * Points were written when they were paired, but nobody has had the Bye
+     * yet.
+     */
+    private function byesAheadOfPlay(): QueryBuilder
+    {
+        return DB::table('games')
+            ->join('rounds', 'rounds.id', '=', 'games.round_id')
+            ->where('rounds.event_id', $this->event->getKey())
+            ->where('rounds.number', '>', $this->event->currentRound()->number ?? 0)
+            ->where('games.is_bye', true)
+            ->select('games.id');
+    }
+
+    /**
      * The Games played up to and including a Round.
      */
     private function gameIdsThroughRound(int $number): QueryBuilder
@@ -260,6 +283,7 @@ class EventStandingsQuery
             ->join('games', 'games.round_id', '=', 'rounds.id')
             ->join('game_scores', 'game_scores.game_id', '=', 'games.id')
             ->where('rounds.event_id', $this->event->getKey())
+            ->whereNotIn('games.id', $this->byesAheadOfPlay())
             ->distinct()
             ->orderByDesc('rounds.number')
             // Only the latest two matter, and an Event that has run all day
