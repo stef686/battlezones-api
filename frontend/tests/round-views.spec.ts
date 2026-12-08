@@ -1064,6 +1064,154 @@ describe('an organiser reviewing a draft round', () => {
         expect(queryClient.getQueryState(keys.myGame(EVENT_SLUG))?.isInvalidated).toBe(true);
     });
 
+    describe('swapping opponents', () => {
+        const SWAP = `/api/events/${EVENT_SLUG}/rounds/4/swap`;
+
+        /** Tables 1 and 5 with their second teams exchanged. */
+        const SWAPPED = draftRound({
+            games: draftRound().data.games.map((game) => {
+                if (game.id === 18) {
+                    return { ...game, attendees: [game.attendees[0], { id: 10, name: 'The Warmaster\'s Own', is_winner: false, members: [], scores: {} }] };
+                }
+
+                if (game.id === 19) {
+                    return { ...game, attendees: [game.attendees[0], { id: 13, name: 'Also First Table', is_winner: false, members: [], scores: {} }] };
+                }
+
+                return game;
+            }),
+        });
+
+        function routes(swap: { status: number; body?: unknown }) {
+            return {
+                [SWAP]: swap,
+                [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: draftRound() },
+                [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: DRAFT_ROUNDS },
+                [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+                [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+            };
+        }
+
+        function swapCalls(fetch: ReturnType<typeof vi.fn>) {
+            return fetch.mock.calls.filter(([url, init]) => String(url).endsWith('/rounds/4/swap') && (init as RequestInit | undefined)?.method === 'POST');
+        }
+
+        async function swapMode() {
+            const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+            await flushPromises();
+            await view.get('[data-testid="swap-opponents"]').trigger('click');
+
+            return view;
+        }
+
+        it('swaps the two games picked, at once, and stays ready for another', async () => {
+            const fetch = stubApi(routes({ status: 200, body: SWAPPED }));
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+
+            expect(view.get('[data-testid="select-game-18"]').attributes('aria-pressed')).toBe('true');
+            expect(view.get('[data-testid="swap-bar"]').text()).toContain('Pick a second game');
+            expect(router.currentRoute.value.name).toBe('round');
+
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await flushPromises();
+
+            const [call] = swapCalls(fetch);
+            expect(JSON.parse(String((call?.[1] as RequestInit).body))).toEqual({ game_ids: [18, 19] });
+            expect(view.get('[data-testid="pairing-19"]').text()).toContain('Also First Table');
+            expect(view.get('[data-testid="pairing-18"]').text()).toContain('The Warmaster\'s Own');
+
+            // Still choosing, with nothing picked, so the next swap is two taps away.
+            expect(view.find('[data-testid="select-game-18"]').exists()).toBe(true);
+            expect(view.get('[data-testid="select-game-18"]').attributes('aria-pressed')).toBe('false');
+        });
+
+        it('chains a second swap without leaving the mode', async () => {
+            const fetch = stubApi(routes({ status: 200, body: SWAPPED }));
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await flushPromises();
+
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await flushPromises();
+
+            const bodies = swapCalls(fetch).map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+            expect(bodies).toEqual([{ game_ids: [18, 19] }, { game_ids: [19, 18] }]);
+        });
+
+        it('takes a bye as one of the two games', async () => {
+            const fetch = stubApi(routes({ status: 200, body: SWAPPED }));
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-21"]').trigger('click');
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await flushPromises();
+
+            expect(JSON.parse(String((swapCalls(fetch)[0]?.[1] as RequestInit).body))).toEqual({ game_ids: [21, 19] });
+        });
+
+        it('lets go of a pick on cancel, and of the mode on done', async () => {
+            const fetch = stubApi(routes({ status: 200, body: SWAPPED }));
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="swap-cancel"]').trigger('click');
+
+            expect(view.get('[data-testid="select-game-18"]').attributes('aria-pressed')).toBe('false');
+
+            await view.get('[data-testid="swap-done"]').trigger('click');
+
+            expect(view.find('[data-testid="swap-bar"]').exists()).toBe(false);
+            expect(view.find('[data-testid="open-game-18"]').exists()).toBe(true);
+            expect(swapCalls(fetch)).toHaveLength(0);
+        });
+
+        it('keeps the search working while picking', async () => {
+            stubApi(routes({ status: 200, body: SWAPPED }));
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="game-search"]').setValue('warmaster');
+
+            expect(view.findAll('[data-testid^="select-game-"]').map((node) => node.attributes('data-testid'))).toEqual(['select-game-19']);
+            expect(view.get('[data-testid="swap-bar"]').text()).toContain('Pick a second game');
+        });
+
+        it('shows the refusal in the bar and clears the pick', async () => {
+            const fetch = stubApi(routes({ status: 422, body: { message: 'Swapping these would pair two Loyalist teams.' } }));
+            const reads = () => fetch.mock.calls
+                .filter(([url, init]) => String(url).split('?')[0]?.endsWith('/rounds/4') && (init?.method ?? 'GET') === 'GET').length;
+            const view = await swapMode();
+            const before = reads();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await flushPromises();
+
+            expect(view.get('[data-testid="swap-problem"]').text()).toBe('Swapping these would pair two Loyalist teams.');
+            expect(view.get('[data-testid="select-game-18"]').attributes('aria-pressed')).toBe('false');
+            expect(view.get('[data-testid="pairing-19"]').text()).toContain('The Warmaster\'s Own');
+            expect(reads()).toBeGreaterThan(before);
+        });
+
+        it('is not offered in a round robin, which follows its schedule', async () => {
+            stubApi({
+                ...routes({ status: 200, body: SWAPPED }),
+                [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...organiserEvent().data, pairing_format: 'round_robin' } } },
+            });
+
+            const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+            await flushPromises();
+
+            expect(view.find('[data-testid="publish-round"]').exists()).toBe(true);
+            expect(view.find('[data-testid="swap-opponents"]').exists()).toBe(false);
+        });
+    });
+
     describe('pairing it again', () => {
         const REGENERATE = `/api/events/${EVENT_SLUG}/rounds/4/regenerate`;
 
