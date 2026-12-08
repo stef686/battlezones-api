@@ -8,7 +8,14 @@ import { computed } from 'vue';
  * two hues apart, and the word alone fails everyone scanning a list in a dim
  * hall.
  */
-const props = defineProps<{ allegiance: string | null }>();
+const props = withDefaults(defineProps<{
+  allegiance: string | null;
+  /**
+   * `sm` where it sits in a row with other things that need the width — a
+   * Round's listing, where a team's name truncates to make room for it.
+   */
+  size?: 'sm' | 'md';
+}>(), { size: 'md' });
 
 const known = computed(() => props.allegiance === 'loyalist' || props.allegiance === 'traitor');
 
@@ -39,8 +46,9 @@ const classes = computed(() => {
   <span
     :data-testid="`allegiance-${allegiance ?? 'none'}`"
     :data-known="known"
-    class="inline-flex shrink-0 items-center gap-x-1.5 rounded-full px-2.5 py-1 text-2xs font-medium uppercase tracking-wide"
-    :class="classes"
+    :data-size="size"
+    class="inline-flex shrink-0 items-center gap-x-1.5 rounded-full text-2xs font-medium uppercase tracking-wide"
+    :class="[classes, size === 'sm' ? 'px-1.5 leading-4' : 'px-2.5 py-1']"
   >
     {{ label }}
   </span>

@@ -1938,6 +1938,42 @@ describe('allegiances on a round', () => {
         expect(view.findAll('[data-testid="pairing-19"] [data-testid^="allegiance-"]')).toHaveLength(2);
     });
 
+    it('draws the games only once it knows whether to draw sides, so nothing shifts', async () => {
+        let releaseEvent: (() => void) | null = null;
+        const respond = (body: unknown) => ({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
+
+        vi.stubGlobal('fetch', vi.fn((url: string) => {
+            const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
+
+            if (path.endsWith(`/events/${EVENT_SLUG}`)) {
+                return new Promise((resolve) => {
+                    releaseEvent = () => resolve(respond(withAllegiance(eventBody(), true)));
+                });
+            }
+
+            return Promise.resolve(respond(path.endsWith('/rounds/4') ? SIDED : path.endsWith('/rounds') ? ROUNDS : PULSE));
+        }));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="pairings"]').exists()).toBe(false);
+
+        releaseEvent!();
+        await flushPromises();
+
+        expect(view.find('[data-testid="pairing-19"] [data-testid="allegiance-loyalist"]').exists()).toBe(true);
+    });
+
+    it('draws a compact badge in the listing, to leave the names their room', async () => {
+        stubApi(routes(withAllegiance(eventBody(), true)));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.get('[data-testid="pairing-19"] [data-testid="allegiance-loyalist"]').attributes('data-size')).toBe('sm');
+    });
+
     it('shows no sides where the event does not oppose them', async () => {
         stubApi(routes(withAllegiance(eventBody(), false)));
 

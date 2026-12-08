@@ -39,7 +39,7 @@ const route = useRoute();
 const router = useRouter();
 const roundId = computed(() => Number(props.roundId));
 
-const { data: event } = useQuery({
+const { data: event, isPending: eventPending } = useQuery({
   queryKey: computed(() => keys.event(props.eventSlug)),
   queryFn: () => fetchEvent(client, props.eventSlug),
   retry: false,
@@ -246,8 +246,11 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
        read at arm's length in a hall, and every line the chrome takes is a
        Game the reader has to scroll for. -->
   <main class="mx-auto flex w-full max-w-md flex-col gap-3 px-5 pt-4 pb-5">
+    <!-- The Event decides how the cards are drawn (sides, an Organiser's
+         controls), so they wait for it too rather than reflowing when it
+         lands. A failed Event read stops nobody: it is no longer pending. -->
     <p
-      v-if="isPending"
+      v-if="isPending || eventPending"
       class="text-muted-foreground-1"
     >
       Loading the pairings…

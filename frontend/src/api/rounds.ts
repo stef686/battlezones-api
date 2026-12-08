@@ -33,6 +33,11 @@ export interface ScoredAttendee {
      */
     is_winner: boolean;
     scores: Record<string, number | string>;
+    /**
+     * Which side the team fights for. Carried by a Round's pairings, and drawn
+     * only where the Event opposes Allegiances; a Game's own detail omits it.
+     */
+    allegiance?: string | null;
 }
 
 export interface PairedAttendee extends ScoredAttendee {
