@@ -65,20 +65,14 @@ const viewer = computed(() => event.value?.viewer ?? null);
 
 /**
  * Why there is no Enter button, where the reason is the Invite they do not
- * hold. A guest is told too: signing in would not let them in. Where entry
- * is shut for another reason — full, closed, called off — that reason stands
- * and nothing is said of invitations.
+ * hold. Only while the Event is taking entries at all: where it is full,
+ * closed, fixed, over or called off, that is the reason, and an Invite would
+ * not change it. A guest may hold an Invite, so they are pointed at signing in.
  */
 const entryIsByInvitation = computed(() => {
   const loaded = event.value;
 
-  if (loaded === undefined || loaded.registration_mode !== 'invite_only' || !takesChanges(loaded)) {
-    return false;
-  }
-
-  const closed = loaded.registration_closes_at !== null && new Date(loaded.registration_closes_at) <= new Date();
-
-  if (loaded.is_full || closed) {
+  if (loaded === undefined || loaded.registration_mode !== 'invite_only' || loaded.is_taking_entries !== true) {
     return false;
   }
 
@@ -194,6 +188,16 @@ const liveGame = computed(() => myGame.value?.data ?? null);
         class="text-center text-sm text-muted-foreground-1"
       >
         Entry is by invitation only.
+        <template v-if="viewer === null">
+          Invited?
+          <RouterLink
+            :to="{ name: 'login', query: { redirect: $route.fullPath } }"
+            data-testid="invitation-sign-in"
+            class="font-medium text-primary hover:underline focus:underline focus:outline-hidden"
+          >
+            Sign in to enter
+          </RouterLink>
+        </template>
       </p>
 
       <section

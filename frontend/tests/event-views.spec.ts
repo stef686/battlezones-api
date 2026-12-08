@@ -282,7 +282,12 @@ describe('entry by invitation', () => {
     }
 
     async function eventScreen(overrides: Record<string, unknown>) {
-        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(overrides) } });
+        stubApi({
+            [`/api/events/${EVENT_SLUG}`]: {
+                status: 200,
+                body: eventBody({ is_taking_entries: true, ...overrides }),
+            },
+        });
 
         const view = mountView(EventView);
         await flushPromises();
@@ -293,14 +298,19 @@ describe('entry by invitation', () => {
     it('tells a guest that entry is by invitation only', async () => {
         const view = await eventScreen({ registration_mode: 'invite_only', viewer: null });
 
-        expect(view.get('[data-testid="invitation-only"]').text()).toBe('Entry is by invitation only.');
+        expect(view.get('[data-testid="invitation-only"]').text()).toContain('Entry is by invitation only.');
         expect(view.find('[data-testid="register-link"]').exists()).toBe(false);
+
+        // A guest may hold an Invite: signing in is how they would use it.
+        expect(view.get('[data-testid="invitation-sign-in"]').attributes('href'))
+            .toBe(`/login?redirect=/events/${EVENT_SLUG}`);
     });
 
     it('tells a player who was not invited, in place of the enter button', async () => {
         const view = await eventScreen({ registration_mode: 'invite_only', viewer: readerWho(false) });
 
-        expect(view.find('[data-testid="invitation-only"]').exists()).toBe(true);
+        expect(view.get('[data-testid="invitation-only"]').text()).toBe('Entry is by invitation only.');
+        expect(view.find('[data-testid="invitation-sign-in"]').exists()).toBe(false);
         expect(view.find('[data-testid="register-link"]').exists()).toBe(false);
     });
 
@@ -311,25 +321,30 @@ describe('entry by invitation', () => {
         expect(view.find('[data-testid="invitation-only"]').exists()).toBe(false);
     });
 
-    it('says nothing of invitations to someone already entered, or where entry is shut for another reason', async () => {
-        const entered = await eventScreen({
+    it('says nothing of invitations to someone already entered', async () => {
+        const view = await eventScreen({
             registration_mode: 'invite_only',
             viewer: { ...readerWho(false), is_attendee: true, attendee_id: 9 },
         });
-        expect(entered.find('[data-testid="invitation-only"]').exists()).toBe(false);
 
-        const full = await eventScreen({ registration_mode: 'invite_only', is_full: true, viewer: readerWho(false) });
-        expect(full.find('[data-testid="invitation-only"]').exists()).toBe(false);
+        expect(view.find('[data-testid="invitation-only"]').exists()).toBe(false);
+    });
 
-        const closed = await eventScreen({
+    it('says nothing of invitations where the event is not taking entries, as when it is over', async () => {
+        const view = await eventScreen({
             registration_mode: 'invite_only',
-            registration_closes_at: '2020-01-01T00:00:00Z',
-            viewer: readerWho(false),
+            status: 'completed',
+            is_taking_entries: false,
+            viewer: null,
         });
-        expect(closed.find('[data-testid="invitation-only"]').exists()).toBe(false);
 
-        const open = await eventScreen({ viewer: readerWho(false) });
-        expect(open.find('[data-testid="invitation-only"]').exists()).toBe(false);
+        expect(view.find('[data-testid="invitation-only"]').exists()).toBe(false);
+    });
+
+    it('says nothing of invitations on an open event', async () => {
+        const view = await eventScreen({ viewer: readerWho(false) });
+
+        expect(view.find('[data-testid="invitation-only"]').exists()).toBe(false);
     });
 });
 

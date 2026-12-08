@@ -81,9 +81,6 @@ class UpdateEventRequest extends FormRequest
             // Presentation only, so editable whatever state the Event is in
             // (ADR 0002 amendment).
             'colour' => ['sometimes', ...$this->colourRules()],
-            // Governs who may enter from now on, never who is already in, so
-            // it strands nothing and is editable in any state (ADR 0002
-            // amendment).
             'registration_mode' => ['sometimes', 'required', Rule::enum(RegistrationMode::class)],
 
             // The shape an Event's entries are built at. Free while nobody

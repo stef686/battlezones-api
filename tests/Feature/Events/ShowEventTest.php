@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\EventOrganiserRole;
+use App\Enums\PairingFormat;
 use App\Enums\RegistrationMode;
 use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\EventDocument;
+use App\Models\Round;
 use App\Models\User;
 
 test('it returns a published event by slug', function () {
@@ -178,3 +180,29 @@ test('anyone reads who may enter the event', function () {
         ->assertSuccessful()
         ->assertJsonPath('data.registration_mode', 'invite_only');
 });
+
+test('it says whether the event is taking entries at all, whoever is asking', function (Closure $event, bool $takingEntries) {
+    $event = $event();
+
+    $this->getJson(route('events.show', $event))
+        ->assertSuccessful()
+        ->assertJsonPath('data.is_taking_entries', $takingEntries);
+})->with([
+    'published' => [fn (): Event => Event::factory()->published()->create(), true],
+    'active' => [fn (): Event => Event::factory()->active()->create(), true],
+    'completed' => [fn (): Event => Event::factory()->completed()->create(), false],
+    'cancelled' => [fn (): Event => Event::factory()->cancelled()->create(), false],
+    'entry closed' => [fn (): Event => Event::factory()->published()->create(['registration_closes_at' => now()->subDay()]), false],
+    'full' => [function (): Event {
+        $event = Event::factory()->published()->create(['max_attendees' => 1]);
+        EventAttendee::factory()->for($event)->withMember()->create();
+
+        return $event;
+    }, false],
+    'field fixed at round 1' => [function (): Event {
+        $event = Event::factory()->active()->create(['pairing_format' => PairingFormat::RoundRobin]);
+        Round::factory()->for($event)->live()->create(['number' => 1]);
+
+        return $event;
+    }, false],
+]);
