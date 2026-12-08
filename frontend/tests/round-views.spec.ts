@@ -1986,29 +1986,32 @@ describe('allegiances on a round', () => {
 });
 
 describe('standing positions on a swiss draft', () => {
-    const DRAFT = { data: { ...ROUND.data, status: 'draft' } };
-
-    const STANDINGS = {
-        data: [
-            { id: 1, position: 1, movement: null, attendee: { id: 12, name: 'First Table', members: [] }, scores: [] },
-            { id: 2, position: 2, movement: null, attendee: { id: 9, name: 'Sons of Terra', members: [] }, scores: [] },
-            { id: 3, position: 3, movement: null, attendee: { id: 10, name: 'The Warmaster\'s Own', members: [] }, scores: [] },
-            { id: 4, position: 3, movement: null, attendee: { id: 13, name: 'Also First Table', members: [] }, scores: [] },
-            { id: 5, position: 11, movement: null, attendee: { id: 11, name: 'Odd One Out', members: [] }, scores: [] },
-        ],
+    const PLACES: Record<number, { position: number; is_shared: boolean }> = {
+        12: { position: 1, is_shared: false },
+        9: { position: 2, is_shared: false },
+        10: { position: 3, is_shared: true },
+        13: { position: 3, is_shared: true },
+        11: { position: 11, is_shared: false },
     };
 
-    function swiss(event: { data: Record<string, unknown> }, format = 'swiss') {
-        return { data: { ...event.data, pairing_format: format } };
-    }
+    /** A Draft as the API sends it to an Organiser on a Swiss Event after Round 1. */
+    const PLACED = {
+        data: {
+            ...ROUND.data,
+            status: 'draft',
+            games: ROUND.data.games.map((game) => ({
+                ...game,
+                attendees: game.attendees.map((attendee) => ({ ...attendee, standing: PLACES[attendee.id] })),
+            })),
+        },
+    };
 
-    function routes(event: unknown, round: unknown = DRAFT) {
+    function routes(round: unknown) {
         return {
             [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: round },
             [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: ROUNDS },
-            [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: STANDINGS },
             [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
-            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: event },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
         };
     }
 
@@ -2016,8 +2019,8 @@ describe('standing positions on a swiss draft', () => {
         await router.push(`/events/${EVENT_SLUG}/rounds/4`);
     });
 
-    it('shows an organiser where each team stands, and which places are shared', async () => {
-        stubApi(routes(swiss(organiserEvent())));
+    it('shows where each team stands, and which places are shared, from the round alone', async () => {
+        const fetch = stubApi(routes(PLACED));
 
         const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
         await flushPromises();
@@ -2029,27 +2032,14 @@ describe('standing positions on a swiss draft', () => {
         expect(shared.get('.sr-only').text()).toBe('Joint 3rd');
 
         expect(view.get('[data-testid="pairing-team-11"] [data-testid="standing-position"]').text()).toBe('11th');
-    });
 
-    it.each([
-        ['to a reader who does not run the event', swiss(eventBody()), DRAFT],
-        ['on a live round', swiss(organiserEvent()), ROUND],
-        ['in a format not paired from the standings', swiss(organiserEvent(), 'random'), DRAFT],
-        ['before anybody has played', swiss(organiserEvent()), { data: { ...DRAFT.data, id: 4, number: 1 } }],
-    ])('shows no positions %s', async (_case, event, round) => {
-        const fetch = stubApi(routes(event, round));
-
-        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
-        await flushPromises();
-
-        expect(view.find('[data-testid="pairings"]').exists()).toBe(true);
-        expect(view.find('[data-testid="standing-position"]').exists()).toBe(false);
-        // Not merely hidden: the Standings are not asked for.
+        // Every place rides on the Round, so the Standings — paginated, and
+        // hidden unless the Organiser made them public — are not read.
         expect(fetch.mock.calls.some(([url]) => String(url).includes('/standings'))).toBe(false);
     });
 
-    it('shows no positions where the event has no standings yet', async () => {
-        stubApi({ ...routes(swiss(organiserEvent())), [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: { data: [] } } });
+    it('shows no places where the API sent none', async () => {
+        stubApi(routes({ data: { ...ROUND.data, status: 'draft' } }));
 
         const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
         await flushPromises();

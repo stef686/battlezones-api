@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Knuckles\Scribe\Attributes\Endpoint;
 use Knuckles\Scribe\Attributes\Group;
 use Knuckles\Scribe\Attributes\Response;
+use Knuckles\Scribe\Attributes\ResponseField;
 use Knuckles\Scribe\Attributes\UrlParam;
 
 #[Group('Events', 'APIs for Events')]
@@ -35,11 +36,13 @@ class ShowEventRoundController extends Controller
                 'name' => 'Ada and Grace',
                 'is_winner' => true,
                 'allegiance' => 'loyalist',
+                'standing' => ['position' => 1, 'is_shared' => false],
                 'members' => [['id' => 12, 'name' => 'Ada Lovelace', 'faction' => ['id' => 3, 'name' => 'Sons of Horus'], 'army_list_locked' => true]],
                 'scores' => ['match-points' => 3, 'victory-points' => 85],
             ]],
         ]],
     ]])]
+    #[ResponseField('data.games[].attendees[].standing', 'object', 'Where this Attendee stands: `position`, and `is_shared` where another Attendee holds it too. Sent only to Organisers, only on a Swiss Draft after Round 1, whether or not the Standings are public; absent otherwise.', required: false)]
     public function __invoke(Request $request, Event $event, Round $round): RoundDetailResource
     {
         abort_unless($event->hasRoundsVisibleTo($request->user('sanctum')), 404);

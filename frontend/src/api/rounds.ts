@@ -1,3 +1,5 @@
+import { ordinal } from '@/lib/ordinal';
+
 import type { ApiClient } from './client';
 
 export interface RoundSummary {
@@ -38,6 +40,23 @@ export interface ScoredAttendee {
      * only where the Event opposes Allegiances; a Game's own detail omits it.
      */
     allegiance?: string | null;
+    /**
+     * Where the team stands, sent only to an Organiser reviewing a Swiss Draft
+     * after Round 1. Presence is the permission, as with `is_rematch`: the
+     * screen draws it wherever it arrives and never asks who is looking.
+     */
+    standing?: StandingPlace;
+}
+
+/** A place in the Standings, and whether another team holds it too. */
+export interface StandingPlace {
+    position: number;
+    is_shared: boolean;
+}
+
+/** A place as a table prints it: "3rd", or "=3rd" where it is shared. */
+export function placeLabel(place: StandingPlace): string {
+    return `${place.is_shared ? '=' : ''}${ordinal(place.position)}`;
 }
 
 export interface PairedAttendee extends ScoredAttendee {

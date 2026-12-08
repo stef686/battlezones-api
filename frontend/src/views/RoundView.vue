@@ -20,7 +20,6 @@ import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import { fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
-import { fetchStandings, placesOf } from '@/api/standings';
 import { byNumber, fetchRound, fetchRounds, listedColumns, roundTitle, tableLabel, type Pairing, type RoundSummary } from '@/api/rounds';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
@@ -63,26 +62,6 @@ const { data: rounds } = useQuery({
   queryFn: () => fetchRounds(client, props.eventSlug),
   retry: false,
 });
-
-/**
- * Whether the cards say where each team stands: for an Organiser reviewing a
- * Swiss Draft, the one format paired from the Standings, so they can see the
- * Pairing keeps equal scores together. Not on Round 1 — nobody has played,
- * and every Attendee would read as joint first.
- */
-const showsPlaces = computed(() => event.value?.viewer?.permissions.organise === true
-  && event.value.pairing_format === 'swiss'
-  && round.value?.status === 'draft'
-  && round.value.number > 1);
-
-const { data: standings, isPending: standingsPending } = useQuery({
-  queryKey: computed(() => keys.standings(props.eventSlug)),
-  queryFn: () => fetchStandings(client, props.eventSlug),
-  enabled: showsPlaces,
-  retry: false,
-});
-
-const places = computed(() => showsPlaces.value && standings.value !== undefined ? placesOf(standings.value) : undefined);
 
 // A Draft Round and a Round that does not exist both answer 404 to a Player.
 const missing = computed(() => error.value instanceof ApiError && error.value.kind === 'not_found');
@@ -268,11 +247,10 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
        Game the reader has to scroll for. -->
   <main class="mx-auto flex w-full max-w-md flex-col gap-3 px-5 pt-4 pb-5">
     <!-- The Event decides how the cards are drawn (sides, an Organiser's
-         controls), and on a Swiss Draft the Standings add places to them, so
-         they wait for those too rather than reflowing when they land. A
-         failed read stops nobody: it is no longer pending. -->
+         controls), so they wait for it too rather than reflowing when it
+         lands. A failed Event read stops nobody: it is no longer pending. -->
     <p
-      v-if="isPending || eventPending || (showsPlaces && standingsPending)"
+      v-if="isPending || eventPending"
       class="text-muted-foreground-1"
     >
       Loading the pairings…
@@ -526,7 +504,6 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
               :columns="columns"
               variant="listing"
               :allegiances="event?.requires_allegiance === true"
-              :places="places"
             />
           </component>
         </li>

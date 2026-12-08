@@ -2497,6 +2497,11 @@ paths:
                                     type: boolean
                                   allegiance:
                                     type: string
+                                  standing:
+                                    type: object
+                                    properties:
+                                      position: { type: integer }
+                                      is_shared: { type: boolean }
                                   members:
                                     type: array
                                     items:
