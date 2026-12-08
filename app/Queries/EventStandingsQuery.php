@@ -8,8 +8,8 @@ use App\Models\EventAttendee;
 use App\Models\EventScoreType;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -51,6 +51,12 @@ class EventStandingsQuery
      * not the same thing as running one.
      */
     private ?int $previousRoundNumber = null;
+
+    /**
+     * Built on first use and shared by the Standings and their movement
+     * baseline, so a Knockout's Games are read once per request.
+     */
+    private ?KnockoutEliminations $eliminations = null;
 
     private bool $previousRoundResolved = false;
 
@@ -192,7 +198,7 @@ class EventStandingsQuery
     private function eliminatedInColumn(?int $throughRoundNumber): string
     {
         $eliminatedIn = $this->isKnockout()
-            ? KnockoutEliminations::forEvent($this->event, $throughRoundNumber)
+            ? $this->eliminations()->through($throughRoundNumber)
             : [];
 
         if ($eliminatedIn === []) {
@@ -204,6 +210,11 @@ class EventStandingsQuery
             ->implode(' ');
 
         return "case event_attendees.id {$cases} else null end as eliminated_in";
+    }
+
+    private function eliminations(): KnockoutEliminations
+    {
+        return $this->eliminations ??= new KnockoutEliminations($this->event, $this->scoreTypes);
     }
 
     private function isKnockout(): bool

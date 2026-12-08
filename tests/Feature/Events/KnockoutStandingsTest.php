@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\Game;
 use App\Models\Round;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A Knockout Event with visible Standings, ranked on Match Points then
@@ -134,7 +135,7 @@ test('a knockout still shows each attendee\'s totals, and says the round they we
         ->and($row['eliminated_in_round'])->toBe(1);
 });
 
-test('an attendee still in, or outside a knockout, has no round they went out in', function () {
+test('an attendee still in has no round they went out in', function () {
     $event = knockoutWithStandings(4);
     playNextKnockoutRound($event);
 
@@ -154,4 +155,88 @@ test('naming who goes through from a level game moves the standings stamp, since
     $game->forceFill(['advancing_attendee_id' => $game->attendees[0]->id])->save();
 
     expect($this->getJson(route('events.pulse', $event))->json('data.standings'))->not->toBe($before);
+});
+
+test('outside a knockout no attendee has a round they went out in, and the ranking is by totals', function () {
+    $event = pairableEvent(['standings_visible' => true]);
+    [$winner, $loser] = EventAttendee::factory()->count(2)->for($event)->withMember()->create()->all();
+    $round = generatePairings($event);
+    $round->update(['status' => RoundStatus::Live]);
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->sole();
+    app(StoreGameScores::class)->execute($round->games()->sole(), [
+        $winner->id => [$victoryPoints->id => 20],
+        $loser->id => [$victoryPoints->id => 10],
+    ]);
+    app(DropAttendee::class)->execute($winner);
+
+    $rows = collect($this->getJson(route('events.standings.index', ['event' => $event->slug]))->json('data'));
+
+    expect($rows->pluck('eliminated_in_round')->unique()->all())->toBe([null])
+        ->and($rows->firstWhere('attendee.id', $winner->id)['position'])->toBe(1);
+});
+
+test('a team that drops late was still in at the round the movement is measured from', function () {
+    $event = knockoutWithStandings(8);
+    playNextKnockoutRound($event);
+    $roundTwo = playNextKnockoutRound($event);
+    $lateDropper = $roundTwo->games()->with('attendees')->first()->attendees->min('id');
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($lateDropper));
+
+    $row = collect($this->getJson(route('events.standings.index', ['event' => $event->slug]))->json('data'))
+        ->firstWhere('attendee.id', $lateDropper);
+
+    // Still in, sharing 1st, after Round 1; out in Round 3 now, 2nd behind
+    // the one Round 2 winner left in.
+    expect($row['eliminated_in_round'])->toBe(3)
+        ->and($row['position'])->toBe(2)
+        ->and($row['movement'])->toBe(-1);
+});
+
+test('a draft round already pairing a team that drops does not count as played', function () {
+    $event = knockoutWithStandings(8);
+    $roundOne = playNextKnockoutRound($event);
+    $roundTwo = generatePairings($event);
+    $dropper = $roundTwo->games()->where('is_bye', false)->with('attendees')->first()->attendees->min('id');
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($dropper));
+
+    $row = collect($this->getJson(route('events.standings.index', ['event' => $event->slug]))->json('data'))
+        ->firstWhere('attendee.id', $dropper);
+
+    expect($row['eliminated_in_round'])->toBe(2);
+});
+
+test('dropping a team moves the standings stamp, since it moves the standings', function () {
+    $event = knockoutWithStandings(4);
+    $round = playNextKnockoutRound($event);
+    $before = $this->getJson(route('events.pulse', $event))->json('data.standings');
+
+    $this->travel(1)->second();
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($round->games()->with('attendees')->first()->attendees->min('id')));
+
+    expect($this->getJson(route('events.pulse', $event))->json('data.standings'))->not->toBe($before);
+});
+
+test('standings stay a handful of queries, however many rounds a knockout has run', function () {
+    $event = knockoutWithStandings(8);
+    playNextKnockoutRound($event);
+    playNextKnockoutRound($event);
+
+    $count = function () use ($event): int {
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            if (! str_contains($query->sql, '`cache`')) {
+                $queries++;
+            }
+        });
+        $this->getJson(route('events.standings.index', ['event' => $event->slug]))->assertSuccessful();
+
+        return $queries;
+    };
+
+    $twoRounds = $count();
+    playNextKnockoutRound($event);
+
+    expect($count() - $twoRounds)->toBeLessThanOrEqual(0);
 });
