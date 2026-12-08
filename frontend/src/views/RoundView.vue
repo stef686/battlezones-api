@@ -24,6 +24,7 @@ import { byNumber, fetchRound, fetchRounds, listedColumns, roundTitle, tableLabe
 import AppButton from '@/components/AppButton.vue';
 import DraftRoundActions from '@/components/DraftRoundActions.vue';
 import GameScoreTable from '@/components/GameScoreTable.vue';
+import LiveRoundActions from '@/components/LiveRoundActions.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
@@ -77,6 +78,26 @@ const mayChange = computed(() => organiserMayChange(event.value));
  * from the very list they are reviewing — search included, to find one team
  * in a large field.
  */
+/**
+ * Whether a Live Round may go back to Draft: nobody has played on it, and on
+ * a Round Robin — which may publish every Round at once — it is the latest
+ * Live one, since they come down from the latest back. The API still decides;
+ * this only keeps the button off a Round it would always refuse.
+ */
+const mayUnpublish = computed(() => {
+  const shown = round.value;
+
+  if (!mayChange.value || shown?.status !== 'live' || shown.games.some((game) => game.result.submitted_at !== null)) {
+    return false;
+  }
+
+  if (event.value?.pairing_format !== 'round_robin') {
+    return true;
+  }
+
+  return !(rounds.value ?? []).some((other) => other.status === 'live' && other.number > shown.number);
+});
+
 /** A publish or a pairing again on its way, which the picking waits for. */
 const actionsWriting = ref(false);
 
@@ -308,6 +329,12 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
         :round="round"
         :swappable="event?.pairing_format !== 'round_robin'"
         :swap-sending="swap.sending.value"
+      />
+
+      <LiveRoundActions
+        v-if="mayUnpublish"
+        :event-slug="props.eventSlug"
+        :round="round"
       />
 
       <!-- What an Organiser standing in the hall is chasing: which tables have
