@@ -2,6 +2,7 @@
 
 namespace App\Queries;
 
+use App\Enums\PairingFormat;
 use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\EventScoreType;
@@ -26,6 +27,11 @@ use Illuminate\Support\Facades\DB;
  */
 class EventStandingsQuery
 {
+    /**
+     * Where an Attendee still in a Knockout sorts: past any Round it could run.
+     */
+    private const STILL_IN = 65535;
+
     /**
      * @var Collection<int, EventScoreType>
      */
@@ -92,6 +98,7 @@ class EventStandingsQuery
             ->select([
                 'event_attendees.*',
                 'standings.position',
+                'standings.eliminated_in',
                 ...$this->scoreTypes->map(fn (EventScoreType $scoreType): string => "standings.{$this->column($scoreType)}")->all(),
             ]);
 
@@ -119,7 +126,10 @@ class EventStandingsQuery
      * Attendee totals with a shared position for equal scores.
      *
      * Ranking follows `ranking_order` — Match Points before Victory Points —
-     * so RANK() gives tied Attendees the same position.
+     * so RANK() gives tied Attendees the same position. A Knockout ranks on
+     * how far each Attendee got instead: those still in first, then by the
+     * Round they were Eliminated in, latest first, with no tiebreak among
+     * those out in the same Round, who never met. Totals still ride along.
      */
     private function rankedTotals(?int $throughRoundNumber = null): QueryBuilder
     {
@@ -129,7 +139,11 @@ class EventStandingsQuery
             ->map(fn (EventScoreType $scoreType): string => "{$this->column($scoreType)} {$scoreType->sort_direction->value}")
             ->values();
 
-        $order = $ranking->isEmpty() ? 'id' : $ranking->implode(', ');
+        $order = match (true) {
+            $this->isKnockout() => 'coalesce(eliminated_in, '.self::STILL_IN.') desc',
+            $ranking->isEmpty() => 'id',
+            default => $ranking->implode(', '),
+        };
 
         return DB::query()
             ->fromSub($this->attendeeTotals($throughRoundNumber), 'totals')
@@ -156,7 +170,8 @@ class EventStandingsQuery
             })
             ->where('event_attendees.event_id', $this->event->getKey())
             ->groupBy('event_attendees.id')
-            ->select('event_attendees.id');
+            ->select('event_attendees.id')
+            ->selectRaw($this->eliminatedInColumn($throughRoundNumber));
 
         foreach ($this->scoreTypes as $scoreType) {
             $totals->selectRaw(
@@ -166,6 +181,34 @@ class EventStandingsQuery
         }
 
         return $totals;
+    }
+
+    /**
+     * The Round each Attendee was Eliminated in, as a column: null for one
+     * still in, and for every Attendee outside a Knockout. The ids and Round
+     * numbers are integers worked out here, so they are written in rather
+     * than bound.
+     */
+    private function eliminatedInColumn(?int $throughRoundNumber): string
+    {
+        $eliminatedIn = $this->isKnockout()
+            ? KnockoutEliminations::forEvent($this->event, $throughRoundNumber)
+            : [];
+
+        if ($eliminatedIn === []) {
+            return 'null as eliminated_in';
+        }
+
+        $cases = collect($eliminatedIn)
+            ->map(fn (int $round, int $attendeeId): string => 'when '.(int) $attendeeId.' then '.(int) $round)
+            ->implode(' ');
+
+        return "case event_attendees.id {$cases} else null end as eliminated_in";
+    }
+
+    private function isKnockout(): bool
+    {
+        return $this->event->pairing_format === PairingFormat::Knockout;
     }
 
     /**
@@ -243,12 +286,14 @@ class EventStandingsQuery
         ])->values();
 
         $previous = $attendee->getAttribute('previous_position');
+        $eliminatedIn = $attendee->getAttribute('eliminated_in');
 
         return new Standing(
             position: (int) $attendee->getAttribute('position'),
             attendee: $attendee,
             scores: $scores,
             previousPosition: $previous === null ? null : (int) $previous,
+            eliminatedInRound: $eliminatedIn === null ? null : (int) $eliminatedIn,
         );
     }
 

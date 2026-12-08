@@ -233,9 +233,18 @@ function matchesSearch(standing: Standing): boolean {
                            sits on this line, not beside the name, so the
                            name keeps the width a phone has for it. -->
                       <span
-                        v-if="row.factions !== '' || row.standing.attendee.dropped_at"
+                        v-if="row.factions !== '' || row.standing.attendee.dropped_at || row.standing.eliminated_in_round"
                         class="flex min-w-0 items-center gap-1.5"
                       >
+                        <!-- In a Knockout the position says how far a team
+                             got, so the Round it went out in is said too. -->
+                        <StatusBadge
+                          v-if="row.standing.eliminated_in_round"
+                          :data-testid="`eliminated-${row.standing.attendee.id}`"
+                          size="sm"
+                        >
+                          Out in Round {{ row.standing.eliminated_in_round }}
+                        </StatusBadge>
                         <StatusBadge
                           v-if="row.standing.attendee.dropped_at"
                           :data-testid="`dropped-${row.standing.attendee.id}`"

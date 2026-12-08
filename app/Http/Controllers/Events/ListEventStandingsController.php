@@ -12,17 +12,19 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Knuckles\Scribe\Attributes\Endpoint;
 use Knuckles\Scribe\Attributes\Group;
 use Knuckles\Scribe\Attributes\Response;
+use Knuckles\Scribe\Attributes\ResponseField;
 use Knuckles\Scribe\Attributes\UrlParam;
 
 #[Group('Events', 'APIs for Events')]
 class ListEventStandingsController extends Controller
 {
-    #[Endpoint('List Event Standings', 'Paginated standings for an event, computed from Games. A Draft Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored.')]
+    #[Endpoint('List Event Standings', 'Paginated standings for an event, computed from Games. A Draft Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored. A Knockout ranks on how far each Attendee got instead: those still in share the top, then everyone else by the Round they were Eliminated in, latest first, sharing a position with no tiebreak; a Dropped Attendee is Eliminated in the Round they would next have played. Totals are still sent, but rank nothing there.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[Response(['data' => [[
         'id' => 9,
         'position' => 1,
         'movement' => 2,
+        'eliminated_in_round' => null,
         'attendee' => [
             'id' => 9,
             'name' => 'Ada and Grace',
@@ -41,6 +43,7 @@ class ListEventStandingsController extends Controller
             'score_type' => ['id' => 1, 'name' => 'Match Points', 'abbreviation' => 'MP', 'slug' => 'match-points', 'sort_direction' => 'desc'],
         ]],
     ]]])]
+    #[ResponseField('data[].eliminated_in_round', 'integer', 'The Knockout Round this Attendee went out in. Null while still in, and in every other format.', nullable: true)]
     public function __invoke(ListEventStandingsRequest $request, Event $event): AnonymousResourceCollection
     {
         abort_unless($event->isVisibleTo($request->user('sanctum')), 404);

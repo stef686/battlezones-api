@@ -2657,7 +2657,7 @@ paths:
     get:
       summary: 'List Event Standings'
       operationId: listEventStandings
-      description: 'Paginated standings for an event, computed from Games. A Draft Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored.'
+      description: 'Paginated standings for an event, computed from Games. A Draft Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored. A Knockout ranks on how far each Attendee got instead: those still in share the top, then everyone else by the Round they were Eliminated in, latest first, sharing a position with no tiebreak; a Dropped Attendee is Eliminated in the Round they would next have played. Totals are still sent, but rank nothing there.'
       parameters:
         -
           in: query
@@ -2694,6 +2694,9 @@ paths:
                           type: integer
                         movement:
                           type: integer
+                        eliminated_in_round:
+                          type: string
+                          nullable: true
                         attendee:
                           type: object
                           properties:
@@ -2791,7 +2794,7 @@ paths:
                         nullable: true
                       standings:
                         type: string
-                        description: 'When a score last changed. Null before any result is in.'
+                        description: 'When a score last changed, or in a Knockout when a Game did, such as an Organiser naming who goes through. Null before any result is in.'
                         nullable: true
                       polls:
                         type: string

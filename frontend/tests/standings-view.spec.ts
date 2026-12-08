@@ -176,6 +176,16 @@ describe('the standings', () => {
         expect(view.find('[data-testid="dropped-10"]').exists()).toBe(false);
     });
 
+    it('says which round a team went out of a knockout in, and nothing for one still in', async () => {
+        const view = await mountStandings({
+            ...STANDINGS,
+            data: STANDINGS.data.map((row) => ({ ...row, eliminated_in_round: row.attendee.id === 10 ? 2 : null })),
+        });
+
+        expect(view.get('[data-testid="standing-10"] [data-testid="eliminated-10"]').text()).toBe('Out in Round 2');
+        expect(view.find('[data-testid="eliminated-9"]').exists()).toBe(false);
+    });
+
     it('badges the teams that have an avatar, without costing the others their row', async () => {
         const view = await mountStandings();
 
