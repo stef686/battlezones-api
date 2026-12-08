@@ -40,6 +40,24 @@ function eventBody(status = 'active') {
     };
 }
 
+/** The Event as one of its Organisers reads it. */
+function organiserEvent(status = 'active') {
+    const body = eventBody(status);
+
+    return {
+        data: {
+            ...body.data,
+            viewer: {
+                is_organiser: true,
+                is_lead_organiser: true,
+                is_attendee: false,
+                attendee_id: null,
+                permissions: { organise: true, register: false, manage_organisers: true },
+            },
+        },
+    };
+}
+
 const ROUNDS = {
     data: [
         { id: 3, number: 1, name: 'Round 1', status: 'live', is_current: false },
@@ -976,23 +994,6 @@ describe('an organiser reviewing a draft round', () => {
         };
     }
 
-    function organiserEvent(status = 'active') {
-        const body = eventBody(status);
-
-        return {
-            data: {
-                ...body.data,
-                viewer: {
-                    is_organiser: true,
-                    is_lead_organiser: true,
-                    is_attendee: false,
-                    attendee_id: null,
-                    permissions: { organise: true, register: false, manage_organisers: true },
-                },
-            },
-        };
-    }
-
     beforeEach(async () => {
         await router.push(`/events/${EVENT_SLUG}/rounds/4`);
     });
@@ -1554,5 +1555,120 @@ describe('an organiser reviewing a draft round', () => {
 
         expect(view.find('[data-testid="pairings"]').exists()).toBe(true);
         expect(view.find('[data-testid="draft-actions"]').exists()).toBe(false);
+    });
+});
+
+describe('an organiser following a live round', () => {
+    function liveRound(games: unknown[]) {
+        return { data: { ...ROUND.data, games } };
+    }
+
+    function game(id: number, table: number, reported: boolean) {
+        return {
+            id,
+            table_number: table,
+            is_bye: false,
+            result: { submitted_at: reported ? '2026-09-12T14:05:00Z' : null, is_flagged: false },
+            attendees: [
+                { id: id * 10, name: `Team ${id} A`, is_winner: false, members: [], scores: {} },
+                { id: id * 10 + 1, name: `Team ${id} B`, is_winner: false, members: [], scores: {} },
+            ],
+        };
+    }
+
+    const BYE = ROUND.data.games[0];
+
+    function routes(games: unknown[], event: unknown = organiserEvent()) {
+        return {
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: liveRound(games) },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: event },
+        };
+    }
+
+    beforeEach(async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4`);
+    });
+
+    it('sees how many games are still to report, not counting the bye', async () => {
+        stubApi(routes([game(1, 1, true), game(2, 2, false), game(3, 3, false), BYE]));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.get('[data-testid="report-summary"]').text()).toBe('2 of 3 still to report');
+    });
+
+    const MIXED = [game(1, 1, true), game(2, 2, false), game(3, 3, false), BYE];
+
+    function shown(view: ReturnType<typeof mountView>): string[] {
+        return view.findAll('[data-testid^="pairing-"]')
+            .map((node) => node.attributes('data-testid') ?? '')
+            .filter((testid) => /^pairing-\d+$/.test(testid));
+    }
+
+    it('lists only the games without a result, and never the bye, once asked', async () => {
+        stubApi(routes(MIXED));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(shown(view)).toEqual(['pairing-1', 'pairing-2', 'pairing-3', 'pairing-21']);
+
+        await view.get('[data-testid="only-outstanding"]').setValue(true);
+
+        expect(shown(view)).toEqual(['pairing-2', 'pairing-3']);
+    });
+
+    it('narrows the games still to report by team name too', async () => {
+        stubApi(routes(MIXED));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="only-outstanding"]').setValue(true);
+        await view.get('[data-testid="game-search"]').setValue('team 3');
+
+        expect(shown(view)).toEqual(['pairing-3']);
+
+        await view.get('[data-testid="game-search"]').setValue('team 1');
+
+        expect(shown(view)).toEqual([]);
+    });
+
+    it('starts filtered when the organise hub sent them to chase results', async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4?outstanding=1`);
+        stubApi(routes(MIXED));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect((view.get('[data-testid="only-outstanding"]').element as HTMLInputElement).checked).toBe(true);
+        expect(shown(view)).toEqual(['pairing-2', 'pairing-3']);
+    });
+
+    it('says everything is in, and offers no filter, once every game has reported', async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4?outstanding=1`);
+        stubApi(routes([game(1, 1, true), game(2, 2, true), BYE]));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.get('[data-testid="report-summary"]').text()).toBe('All 2 reported');
+        expect(view.find('[data-testid="only-outstanding"]').exists()).toBe(false);
+        expect(shown(view)).toEqual(['pairing-1', 'pairing-2', 'pairing-21']);
+    });
+
+    it('shows a Player none of it', async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4?outstanding=1`);
+        stubApi(routes(MIXED, eventBody()));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="report-summary"]').exists()).toBe(false);
+        expect(view.find('[data-testid="only-outstanding"]').exists()).toBe(false);
+        expect(shown(view)).toHaveLength(4);
     });
 });

@@ -17,7 +17,7 @@ Preline's class strings are a dozen utilities long, which is how a codebase grow
 
 - `ResultScoreInputs` — every form a Result is entered in (My game, the Flags screen's correction, the Organise screen's Bye entry): one required input per **submitted** Score Type, in the Event's order, for every Attendee, and none for a derived one. `v-model` is the `Scores` payload, or `null` until every input holds a number, so a form disables its submit on `null`. `seeded` starts from the stored scores (corrections); otherwise blank. Do not hand-roll a score input on a fourth screen.
 
-- `SwitchField` — every on/off switch (the wizard's Allegiance switch, Avoid rematches on the wizard and Format screen): Preline's switch drawn over a real checkbox, with `label`, `hint`, `testid`, optional `disabled` and `errors`, and `v-model`. Do not retype the track's classes on another screen.
+- `SwitchField` — every on/off switch (the wizard's Allegiance switch, Avoid rematches on the wizard and Format screen): Preline's switch drawn over a real checkbox, with `label`, optional `hint`, `testid`, optional `disabled` and `errors`, and `v-model`. Do not retype the track's classes on another screen.
 
 - `StatusBadge` — the warning-toned pill naming a status a reader must be told about (Draft, for its Organisers; Cancelled, for everyone, with the date and any reason beneath): the Event header's notice and the organised-events rows. Placement classes pass through (`class="mb-2 self-start"`); `as="p"` where it stands as its own line. Do not retype the pill's classes on a third screen.
 

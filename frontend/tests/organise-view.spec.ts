@@ -221,6 +221,30 @@ describe('what is holding up the next round', () => {
         expect(view.get('[data-testid="rounds-link"]').text()).toContain('Round 1 \u00b7 2 to go');
     });
 
+    it('leads to the round being played, filtered to the games still to report', async () => {
+        stubApi(withLiveRound([
+            pairing({ id: 18, table_number: 1, result: { submitted_at: '2026-09-12T12:00:00Z', is_flagged: false } }),
+            pairing({ id: 19, table_number: 5 }),
+        ]));
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="rounds-link"]').attributes('href'))
+            .toBe(`/events/${EVENT_SLUG}/rounds/3?outstanding=1`);
+    });
+
+    it('leads to the round unfiltered once every game has reported', async () => {
+        stubApi(withLiveRound([
+            pairing({ id: 18, table_number: 1, result: { submitted_at: '2026-09-12T12:00:00Z', is_flagged: false } }),
+        ]));
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="rounds-link"]').attributes('href')).toBe(`/events/${EVENT_SLUG}/rounds/3`);
+    });
+
     it('never counts a bye, since nobody can report one', async () => {
         stubApi(withLiveRound([
             pairing({ id: 18, table_number: 1, result: { submitted_at: '2026-09-12T12:00:00Z', is_flagged: false } }),

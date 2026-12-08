@@ -127,6 +127,27 @@ const roundState = computed(() => {
     : `${progress} · ${reported} · ${title(draft.value)} draft`;
 });
 
+/**
+ * Where the Rounds row leads: a Draft waiting to be published first; else the
+ * Round being played, already filtered to the Games still to report when
+ * there are any, since chasing those is why an Organiser taps it mid-round.
+ */
+const roundsLink = computed(() => {
+  if (draft.value !== null) {
+    return { name: 'round', params: { eventSlug: props.eventSlug, roundId: draft.value.id } };
+  }
+
+  if (live.value === null) {
+    return { name: 'rounds', params: { eventSlug: props.eventSlug } };
+  }
+
+  return {
+    name: 'round',
+    params: { eventSlug: props.eventSlug, roundId: live.value.id },
+    query: outstanding.value.length > 0 ? { outstanding: '1' } : {},
+  };
+});
+
 const problem = ref<string | null>(null);
 
 function byTable(left: Pairing, right: Pairing): number {
@@ -274,9 +295,7 @@ const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : [
              is standing there asking, so the row says it rather than making
              them open the Round to find out. -->
         <AppLinkRow
-          :to="draft === null
-            ? { name: 'rounds', params: { eventSlug: props.eventSlug } }
-            : { name: 'round', params: { eventSlug: props.eventSlug, roundId: draft.id } }"
+          :to="roundsLink"
           label="Rounds"
           :value="roundState"
           :outstanding="draft !== null || outstanding.length > 0"
