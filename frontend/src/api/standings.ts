@@ -34,6 +34,31 @@ export interface StandingColumn {
     abbreviation: string;
 }
 
+/** Where an Attendee stands, and whether anybody else stands there with them. */
+export interface StandingPlace {
+    position: number;
+    shared: boolean;
+}
+
+/**
+ * Every Attendee's place, keyed by Attendee.
+ *
+ * The API gives equal scores the same position and skips the places after
+ * them, so a place is shared exactly when another Standing carries its number.
+ */
+export function placesOf(standings: Standing[]): Map<number, StandingPlace> {
+    const holders = new Map<number, number>();
+
+    for (const standing of standings) {
+        holders.set(standing.position, (holders.get(standing.position) ?? 0) + 1);
+    }
+
+    return new Map(standings.map((standing) => [
+        standing.attendee.id,
+        { position: standing.position, shared: (holders.get(standing.position) ?? 0) > 1 },
+    ]));
+}
+
 export function fetchStandings(client: ApiClient, slug: string): Promise<Standing[]> {
     return client.get<{ data: Standing[] }>(`/api/events/${encodeURIComponent(slug)}/standings`)
         .then((response) => response.data);

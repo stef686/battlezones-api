@@ -20,8 +20,10 @@ import { CircleCheck } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 import { columnLabel, type ScoreColumn, type ScoredAttendee } from '@/api/rounds';
+import type { StandingPlace } from '@/api/standings';
 import AllegianceBadge from '@/components/AllegianceBadge.vue';
 import AppAvatar from '@/components/AppAvatar.vue';
+import { ordinal } from '@/lib/ordinal';
 import { formatScore } from '@/lib/scores';
 
 const props = withDefaults(defineProps<{
@@ -46,7 +48,12 @@ const props = withDefaults(defineProps<{
    * side means nothing in a Game, and a badge would only be noise.
    */
   allegiances?: boolean;
-}>(), { variant: 'detail', allegiances: false });
+  /**
+   * Where each team stands, keyed by Attendee, for an Organiser checking a
+   * Swiss Draft keeps equal scores together. Absent everywhere else.
+   */
+  places?: Map<number, StandingPlace>;
+}>(), { variant: 'detail', allegiances: false, places: undefined });
 
 const isListing = computed(() => props.variant === 'listing');
 
@@ -122,6 +129,21 @@ function scoreOf(attendee: ScoredAttendee, column: string): string {
               size="xs"
             />
             <span class="truncate">{{ attendee.name }}</span>
+
+            <!-- A shared place is marked "=" the way a printed table marks
+                 it, and said in words to a screen reader, which would read
+                 the sign as "equals". -->
+            <span
+              v-if="places?.has(attendee.id)"
+              data-testid="standing-position"
+              class="shrink-0 text-2xs font-medium tabular-nums text-muted-foreground-1"
+            >
+              <template v-if="places.get(attendee.id)!.shared">
+                <span aria-hidden="true">={{ ordinal(places.get(attendee.id)!.position) }}</span>
+                <span class="sr-only">Joint {{ ordinal(places.get(attendee.id)!.position) }}</span>
+              </template>
+              <template v-else>{{ ordinal(places.get(attendee.id)!.position) }}</template>
+            </span>
 
             <AllegianceBadge
               v-if="allegiances"
