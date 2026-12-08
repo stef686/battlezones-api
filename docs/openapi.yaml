@@ -1176,6 +1176,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      avoids_rematches:
+                        type: boolean
                       registration_mode:
                         type: string
                       registration_closes_at:
@@ -1252,6 +1254,8 @@ paths:
                       attendee_size:
                         type: integer
                       requires_allegiance:
+                        type: boolean
+                      avoids_rematches:
                         type: boolean
                       registration_mode:
                         type: string
@@ -1367,6 +1371,9 @@ paths:
                     requires_opposed_allegiance:
                       type: boolean
                       description: 'Whether Players pick a side, and are paired against the other one. Refused for a knockout.'
+                    avoids_rematches:
+                      type: boolean
+                      description: 'Whether a Random Event pairs without a Rematch while any pairing avoids one. Left out, it does. Refused for any other format.'
                 score_types:
                   type: array
                   description: 'The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one.'
@@ -1604,6 +1611,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      avoids_rematches:
+                        type: boolean
                       registration_mode:
                         type: string
                       registration_closes_at:
@@ -1717,6 +1726,13 @@ paths:
                 pairing_format:
                   type: string
                   description: 'How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: for a Knockout, opposed Allegiances and the round count.'
+                settings:
+                  type: object
+                  description: 'Only the settings that can change at any time. Any other key is refused.'
+                  properties:
+                    avoids_rematches:
+                      type: boolean
+                      description: 'Whether a Random Event pairs without a Rematch while any pairing avoids one. Governs only Rounds paired from now on. Refused unless the Event is Random, or is being made Random in the same request.'
                 slug:
                   type: string
                   description: ''
@@ -4436,6 +4452,8 @@ paths:
                           type: integer
                         requires_allegiance:
                           type: boolean
+                        avoids_rematches:
+                          type: boolean
                         registration_mode:
                           type: string
                         registration_closes_at:
@@ -4567,6 +4585,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      avoids_rematches:
+                        type: boolean
                       registration_mode:
                         type: string
                       registration_closes_at:
@@ -4651,6 +4671,8 @@ paths:
                       attendee_size:
                         type: integer
                       requires_allegiance:
+                        type: boolean
+                      avoids_rematches:
                         type: boolean
                       registration_mode:
                         type: string
@@ -4745,6 +4767,8 @@ paths:
                       attendee_size:
                         type: integer
                       requires_allegiance:
+                        type: boolean
+                      avoids_rematches:
                         type: boolean
                       registration_mode:
                         type: string
@@ -4866,6 +4890,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      avoids_rematches:
+                        type: boolean
                       registration_mode:
                         type: string
                       registration_closes_at:
@@ -4979,6 +5005,8 @@ paths:
                       attendee_size:
                         type: integer
                       requires_allegiance:
+                        type: boolean
+                      avoids_rematches:
                         type: boolean
                       registration_mode:
                         type: string

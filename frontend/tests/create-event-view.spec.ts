@@ -1123,6 +1123,56 @@ describe('how the event is played', () => {
         });
     });
 
+    it('lets a random event allow rematches, and offers that for random alone', async () => {
+        const fetch = stubApi({
+            '/api/game-systems': GAME_SYSTEMS,
+            '/api/countries': COUNTRIES,
+            'POST /api/events': { status: 201, body: createdBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+        await toFormat(view);
+
+        expect(view.find('[data-testid="event-avoids-rematches"]').exists()).toBe(false);
+
+        await view.get('[data-testid="event-pairing-format-random"]').setValue(true);
+
+        const toggle = view.get<HTMLInputElement>('[data-testid="event-avoids-rematches"]');
+        expect(toggle.element.checked).toBe(true);
+
+        await toggle.setValue(false);
+        await next(view);
+        await view.get('[data-testid="create-submit"]').trigger('click');
+        await flushPromises();
+
+        expect(bodyOf(fetch, 'POST')).toMatchObject({
+            pairing_format: 'random',
+            settings: { avoids_rematches: false },
+        });
+    });
+
+    it('never sends whether to avoid rematches for a format other than random', async () => {
+        const fetch = stubApi({
+            '/api/game-systems': GAME_SYSTEMS,
+            '/api/countries': COUNTRIES,
+            'POST /api/events': { status: 201, body: createdBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+        await toFormat(view);
+        await view.get('[data-testid="event-pairing-format-random"]').setValue(true);
+        await view.get('[data-testid="event-avoids-rematches"]').setValue(false);
+        await view.get('[data-testid="event-pairing-format-swiss"]').setValue(true);
+
+        await next(view);
+        await view.get('[data-testid="create-submit"]').trigger('click');
+        await flushPromises();
+
+        expect((bodyOf(fetch, 'POST') as { settings: Record<string, unknown> }).settings).not.toHaveProperty('avoids_rematches');
+    });
+
     it('runs a round robin with players picking sides, loyalists meeting traitors', async () => {
         const fetch = stubApi({
             '/api/game-systems': GAME_SYSTEMS,

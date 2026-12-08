@@ -3308,6 +3308,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -3371,6 +3372,8 @@ export interface operations {
                         round_count?: number;
                         /** @description Whether Players pick a side, and are paired against the other one. Refused for a knockout. */
                         requires_opposed_allegiance?: boolean;
+                        /** @description Whether a Random Event pairs without a Rematch while any pairing avoids one. Left out, it does. Refused for any other format. */
+                        avoids_rematches?: boolean;
                     };
                     /** @description The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one. */
                     score_types: {
@@ -3420,6 +3423,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -3594,6 +3598,11 @@ export interface operations {
                     timezone?: string;
                     /** @description How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: for a Knockout, opposed Allegiances and the round count. */
                     pairing_format?: string;
+                    /** @description Only the settings that can change at any time. Any other key is refused. */
+                    settings?: {
+                        /** @description Whether a Random Event pairs without a Rematch while any pairing avoids one. Governs only Rounds paired from now on. Refused unless the Event is Random, or is being made Random in the same request. */
+                        avoids_rematches?: boolean;
+                    };
                     slug?: string;
                     status?: string;
                 };
@@ -3621,6 +3630,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -5713,6 +5723,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -5816,6 +5827,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -5879,6 +5891,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -5949,6 +5962,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -6036,6 +6050,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;
@@ -6113,6 +6128,7 @@ export interface operations {
                             max_attendees?: number;
                             attendee_size?: number;
                             requires_allegiance?: boolean;
+                            avoids_rematches?: boolean;
                             registration_mode?: string;
                             registration_closes_at?: string | null;
                             is_full?: boolean;

@@ -81,6 +81,8 @@ export interface EventSummary {
     /** How Rounds are paired. */
     pairing_format: PairingFormat;
     requires_allegiance: boolean;
+    /** Whether a Random Event avoids Rematches. Sent for every Event; only Random reads it. */
+    avoids_rematches: boolean;
     /** The wall clock the Event is run on, which every schedule time is in. */
     timezone: string;
     /**
@@ -290,6 +292,11 @@ export interface EventChanges {
      * cannot hold are cleared by the API (`settingsClearedBy` says which).
      */
     pairing_format?: PairingFormat;
+    /**
+     * Only whether a Random Event avoids Rematches can change here, at any
+     * time; refused unless the Event is, or is being made, Random.
+     */
+    settings?: { avoids_rematches: boolean };
     /** Refused by the API once anybody has entered. */
     game_system_id?: number;
     /** How many Players make an Attendee. Refused once anybody has entered. */
@@ -326,6 +333,8 @@ export interface NewEvent {
          */
         round_count: number | null;
         requires_opposed_allegiance: boolean;
+        /** Random only: refused for any other format. Left out, Rematches are avoided. */
+        avoids_rematches?: boolean;
     };
     score_types: ScoreTypeChange[];
 }

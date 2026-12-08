@@ -254,3 +254,32 @@ test('a random event pairs only on finished results, and no further than its rou
 
     expect(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'scheduled for 2 rounds');
 });
+
+test('a random event avoids rematches unless told not to', function () {
+    expect(randomEvent()->settings->avoidsRematches)->toBeTrue();
+});
+
+test('with rematches allowed, attendees may meet again though a pairing would avoid it', function () {
+    $event = randomEvent(['avoids_rematches' => false]);
+    [$a, $b, $c, $d] = randomField($event, 4)->all();
+
+    playRandomRound($event, 1, [[$a, 15, $b, 15], [$c, 15, $d, 15]]);
+
+    // Two of the three ways to pair this field avoid a rematch. Paired purely
+    // by chance, the third turns up within 60 draws all but certainly: the
+    // odds against are about three in a hundred billion.
+    $rematched = drawRepeatedly($event, fn (Round $round): bool => in_array([$a->id, $b->id], pairingsOf($round), true), 60);
+
+    expect($rematched)->toContain(true);
+});
+
+test('with rematches allowed, byes still go to the lowest placed without one', function () {
+    $event = randomEvent(['avoids_rematches' => false]);
+    [$a, $b, $c, $d, $e] = randomField($event, 5)->all();
+
+    playRandomRound($event, 1, [[$a, 20, $b, 10], [$c, 20, $d, 10]], [$e]);
+
+    $byeHolders = drawRepeatedly($event, fn (Round $round): int => byeHoldersIn($round)[0]);
+
+    expect(collect($byeHolders)->unique()->sort()->values()->all())->toBe([$b->id, $d->id]);
+});

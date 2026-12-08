@@ -102,7 +102,7 @@ export function blankDraft(timezone: string, now: Date = new Date()): EventDraft
         colour: null,
         venue: { venue_name: '', venue_address: '', venue_city: '', venue_country: '' },
         shape: { game_system_id: '', attendee_size: '1', max_attendees: '' },
-        play: { pairing_format: 'swiss', round_count: '', requires_opposed_allegiance: false },
+        play: { pairing_format: 'swiss', round_count: '', requires_opposed_allegiance: false, avoids_rematches: true },
         scoreTypes: [
             {
                 ...blankScoreTypeRow(),
@@ -274,6 +274,8 @@ export function submissionOf(draft: EventDraft): NewEvent {
         settings: {
             round_count: draft.play.round_count === '' ? null : Number(draft.play.round_count),
             requires_opposed_allegiance: draft.play.requires_opposed_allegiance,
+            // Only Random has the choice; the API refuses it for any other format.
+            ...(draft.play.pairing_format === 'random' ? { avoids_rematches: draft.play.avoids_rematches } : {}),
         },
         score_types: draft.scoreTypes.map(scoreTypeChangeOf),
     };

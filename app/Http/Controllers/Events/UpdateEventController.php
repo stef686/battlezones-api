@@ -24,7 +24,7 @@ class UpdateEventController extends Controller
     public function __invoke(UpdateEventRequest $request, Event $event): EventResource
     {
         DB::transaction(function () use ($request, $event): void {
-            $event->fill($request->validated());
+            $event->fill($request->eventAttributes());
 
             if ($event->isDirty('pairing_format')) {
                 $this->ensureNoRoundUnderTheOldFormat($event);

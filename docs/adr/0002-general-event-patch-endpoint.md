@@ -103,6 +103,22 @@ every Attendee where they are, and switching back to Open restricts nothing. So,
 Colour, there is no state at which changing it strands anything. An Organiser who wants someone out
 deletes their Attendee; Organisers may always enter people, whatever the mode.
 
+## Amendment: whether a Random Event avoids Rematches is always editable
+
+`settings.avoids_rematches` is accepted at any time, from any Organiser, for a Random Event, and
+refused for every other format, including when the same request changes the format away from
+Random. It is the only setting the PATCH takes: `settings` is `array:avoids_rematches`, so any other
+key is refused, and the value is laid over the Event's stored settings rather than replacing them.
+
+It governs only Rounds paired from then on and touches nothing already played, so, like the Event
+Colour, there is no state at which changing it strands anything. A Draft Round keeps the pairing it
+was given until the Organiser pairs it again. Turned off, a Random Event is paired purely by chance
+and Attendees may meet again; Byes still follow the Bye rule. On is the default at creation and for
+every Random Event stored before the setting existed. Only Random offers the choice: Swiss avoids
+Rematches by its nature, and a Round Robin or a Knockout cannot make one by construction (bar a
+Round Robin played past its schedule, which meets again on purpose). A change of format keeps the
+value, since only Random reads it.
+
 ## Consequences
 
 - **Moving an Event's dates does not move its Schedule blocks.** `EventScheduleBlock` stores
