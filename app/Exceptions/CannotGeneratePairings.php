@@ -35,6 +35,11 @@ class CannotGeneratePairings extends RuntimeException
         return new self('Every Attendee has met every other.');
     }
 
+    public static function opposedScheduleComplete(): self
+    {
+        return new self('Every Loyalist has met every Traitor.');
+    }
+
     public static function knockoutHasAWinner(): self
     {
         return new self('The knockout has a winner.');

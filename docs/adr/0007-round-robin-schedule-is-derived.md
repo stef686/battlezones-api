@@ -62,7 +62,13 @@ Games, Byes included — and writes only that Round's Games.
   larger side's size; each Round has as many Games as the smaller side, and the rest of the larger
   side sit out on Byes (5 Loyalists against 3 Traitors: 5 Rounds of 3 Games, each Loyalist with 2
   Byes). Equal sides play without Byes. A badly unbalanced field means many Byes; that is the
-  Organiser's field to fix. A missing or one-sided Allegiance is refused, as in Swiss. Allegiance is
-  frozen once a Round is Live, so the sides cannot shift under the schedule. Still nothing is
+  Organiser's field to fix. A missing or one-sided Allegiance is refused, as in Swiss, and so is a field
+  whose Attendees left standing are all on one side, since every Game left would be a free Bye.
+  Allegiance can still change while Round 1 is a Draft, so publishing refuses a Round that no longer
+  keeps the sides (`Event::roundKeepsTheSides()`): any Game now one side against itself, and for an
+  opposed Round Robin's Round 1, any difference from the Round its sides now give. Pair again first.
+  Once Round 1 is Live the API freezes Allegiance, so the sides cannot shift under the schedule. An
+  admin can still change one in Filament, as a repair; doing so re-sides every later Round and is the
+  admin's to answer for. Still nothing is
   stored, and repeating past the schedule and Drops work exactly as above: Round k plays slot
   ((k − 1) mod L) + 1, and a Drop turns each scheduled Game it empties into a Bye for the opponent.

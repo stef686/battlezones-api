@@ -60,6 +60,10 @@ class PublishRoundController extends Controller
                 throw CannotPublishRound::fieldChanged();
             }
 
+            if (! $event->roundKeepsTheSides($round)) {
+                throw CannotPublishRound::sidesChanged();
+            }
+
             $round->update(['status' => RoundStatus::Live]);
 
             return $round;

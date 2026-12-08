@@ -21,6 +21,11 @@ class CannotPublishRound extends RuntimeException
         return new self('The field has changed since Round 1 was paired. Pair it again before publishing.');
     }
 
+    public static function sidesChanged(): self
+    {
+        return new self('An Allegiance has changed since this round was paired. Pair it again before publishing.');
+    }
+
     public function render(Request $request): JsonResponse
     {
         return response()->json(['message' => $this->getMessage()], 422);

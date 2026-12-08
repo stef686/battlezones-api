@@ -642,6 +642,64 @@ class Event extends Model
     }
 
     /**
+     * The schedule a Round Robin's field yields: everyone against everyone,
+     * or, where the Event opposes Allegiances, every Loyalist against every
+     * Traitor and never their own side, the larger side taking the Byes.
+     *
+     * @param  Collection<int, EventAttendee>  $field  in id order
+     * @return RoundRobinSchedule<EventAttendee>|OpposedRoundRobinSchedule<EventAttendee>
+     */
+    public function roundRobinSchedule(Collection $field): RoundRobinSchedule|OpposedRoundRobinSchedule
+    {
+        if (! $this->settings->requiresOpposedAllegiance) {
+            return new RoundRobinSchedule($field->values()->all());
+        }
+
+        return new OpposedRoundRobinSchedule(
+            $field->where('allegiance', Allegiance::Loyalist)->values()->all(),
+            $field->where('allegiance', Allegiance::Traitor)->values()->all(),
+        );
+    }
+
+    /**
+     * Whether $round still keeps the sides apart as they stand now. Allegiance
+     * can change while a Round is a Draft, so a Game paired across the sides
+     * may since sit one side against itself. And an opposed Round Robin's
+     * whole schedule is read from its Round 1 field's sides, so Round 1 must
+     * still be the Round those sides give, or later Rounds would follow a
+     * schedule Round 1 never played. Always true where nothing is opposed.
+     */
+    public function roundKeepsTheSides(Round $round): bool
+    {
+        if (! $this->settings->requiresOpposedAllegiance) {
+            return true;
+        }
+
+        $games = $round->games()->with('attendees')->get();
+
+        $opposed = $games->where('is_bye', false)->every(
+            fn (Game $game): bool => $game->attendees->pluck('allegiance')->filter()->unique()->count() === 2,
+        );
+
+        if (! $opposed) {
+            return false;
+        }
+
+        if ($round->number !== 1 || $this->pairing_format !== PairingFormat::RoundRobin) {
+            return true;
+        }
+
+        $field = $games->flatMap(fn (Game $game) => $game->attendees)->sortBy('id')->values();
+        $scheduled = $this->roundRobinSchedule(new Collection($field->all()))->round(1);
+
+        $idsOf = fn (iterable $attendees): array => collect($attendees)->pluck('id')->sort()->values()->all();
+        $pairsOf = fn (iterable $pairs): array => collect($pairs)->map($idsOf)->sortBy(fn (array $pair): int => $pair[0])->values()->all();
+
+        return $pairsOf($scheduled['pairs']) === $pairsOf($games->where('is_bye', false)->map(fn (Game $game) => $game->attendees))
+            && $idsOf($scheduled['byes']) === $idsOf($games->where('is_bye', true)->flatMap(fn (Game $game) => $game->attendees));
+    }
+
+    /**
      * The larger side of the Round 1 field, which is how many Rounds every
      * Loyalist takes to meet every Traitor; null before Round 1 exists.
      */
