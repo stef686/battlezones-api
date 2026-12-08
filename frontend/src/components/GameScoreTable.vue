@@ -20,11 +20,12 @@ import { CircleCheck } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 import { columnLabel, type ScoreColumn, type ScoredAttendee } from '@/api/rounds';
+import AllegianceBadge from '@/components/AllegianceBadge.vue';
 import AppAvatar from '@/components/AppAvatar.vue';
 import { formatScore } from '@/lib/scores';
 
 const props = withDefaults(defineProps<{
-  attendees: ScoredAttendee[];
+  attendees: (ScoredAttendee & { allegiance?: string | null })[];
   /**
    * The columns the Game is played on, sent by the API whether or not any
    * score has landed. A Game nobody has played yet shows what it is waiting
@@ -38,7 +39,14 @@ const props = withDefaults(defineProps<{
    * initials only compete with the scores.
    */
   variant?: 'listing' | 'detail';
-}>(), { variant: 'detail' });
+  /**
+   * Whether each team wears its side beside its name: only where the Event
+   * opposes Allegiances, where it is what tells an Organiser a Game is
+   * opposed and a Player which side their opponent fights for. Elsewhere a
+   * side means nothing in a Game, and a badge would only be noise.
+   */
+  allegiances?: boolean;
+}>(), { variant: 'detail', allegiances: false });
 
 const isListing = computed(() => props.variant === 'listing');
 
@@ -114,6 +122,11 @@ function scoreOf(attendee: ScoredAttendee, column: string): string {
               size="xs"
             />
             <span class="truncate">{{ attendee.name }}</span>
+
+            <AllegianceBadge
+              v-if="allegiances"
+              :allegiance="attendee.allegiance ?? null"
+            />
 
             <span
               v-if="attendee.is_winner"
