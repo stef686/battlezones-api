@@ -1116,6 +1116,71 @@ describe('an organiser reviewing a draft round', () => {
             expect(view.get('[data-testid="paired-again"]').attributes('role')).toBe('status');
         });
 
+        it('keeps the new pairing when a read of the old one was already on its way', async () => {
+            let releaseStaleRead: (() => void) | null = null;
+            let reads = 0;
+
+            const fetch = vi.fn((url: string, init?: RequestInit) => {
+                const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
+                const respond = (body: unknown) => ({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
+
+                if (path.endsWith('/rounds/4/regenerate') && init?.method === 'POST') {
+                    return Promise.resolve(respond(REPAIRED));
+                }
+
+                if (path.endsWith('/rounds/4')) {
+                    reads += 1;
+
+                    // The second read is the pulse's, and it is slow.
+                    return reads === 1
+                        ? Promise.resolve(respond(draftRound()))
+                        : new Promise((resolve) => {
+                            releaseStaleRead = () => resolve(respond(draftRound()));
+                        });
+                }
+
+                const body = path.endsWith('/rounds') ? DRAFT_ROUNDS : path.endsWith('/pulse') ? PULSE : organiserEvent();
+
+                return Promise.resolve(respond(body));
+            });
+
+            vi.stubGlobal('fetch', fetch);
+
+            const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+            await flushPromises();
+
+            void queryClient.invalidateQueries({ queryKey: keys.rounds(EVENT_SLUG) });
+            await flushPromises();
+            expect(releaseStaleRead).not.toBeNull();
+
+            await view.get('[data-testid="pair-again"]').trigger('click');
+            await view.get('[data-testid="pair-again-confirm-confirm"]').trigger('click');
+            await flushPromises();
+
+            releaseStaleRead!();
+            await flushPromises();
+
+            expect(view.find('[data-testid="pairing-30"]').exists()).toBe(true);
+            expect(view.find('[data-testid="pairing-19"]').exists()).toBe(false);
+        });
+
+        it('reads the round again after a refusal, in case it changed underneath', async () => {
+            const fetch = stubApi(routes({ status: 422, body: { message: 'Only a Draft Round can be paired again.' } }));
+            const roundReads = () => fetch.mock.calls
+                .filter(([url, init]) => String(url).split('?')[0]?.endsWith('/rounds/4') && (init?.method ?? 'GET') === 'GET').length;
+
+            const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+            await flushPromises();
+
+            const before = roundReads();
+
+            await view.get('[data-testid="pair-again"]').trigger('click');
+            await view.get('[data-testid="pair-again-confirm-confirm"]').trigger('click');
+            await flushPromises();
+
+            expect(roundReads()).toBeGreaterThan(before);
+        });
+
         it('leaves the pairing alone when the organiser thinks better of it', async () => {
             const fetch = stubApi(routes({ status: 200, body: REPAIRED }));
 

@@ -79,7 +79,7 @@ async function publish(): Promise<void> {
   try {
     const published = await publishRound(client, props.eventSlug, props.round.id);
 
-    queryClient.setQueryData(keys.round(props.eventSlug, props.round.id), published);
+    await replaceRound(published);
     await Promise.all([
       // Exact: the publish answered with this Round, and no other changed.
       queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug), exact: true }),
@@ -89,7 +89,7 @@ async function publish(): Promise<void> {
       queryClient.invalidateQueries({ queryKey: keys.myGame(props.eventSlug) }),
     ]);
   } catch (caught) {
-    problem.value = caught instanceof ApiError ? caught.message : 'The round could not be published.';
+    await refused(caught, 'The round could not be published.');
   } finally {
     publishing.value = false;
   }
@@ -105,13 +105,42 @@ async function pairAgain(): Promise<void> {
 
     // The Round keeps its id, number and status, so nothing but its own
     // detail changed and the list of Rounds is left as it is.
-    queryClient.setQueryData(keys.round(props.eventSlug, props.round.id), paired);
+    await replaceRound(paired);
     repaired.value = true;
   } catch (caught) {
-    problem.value = caught instanceof ApiError ? caught.message : 'The round could not be paired again.';
+    await refused(caught, 'The round could not be paired again.');
   } finally {
     repairing.value = false;
   }
+}
+
+/**
+ * Put the Round the API answered with on screen.
+ *
+ * A read of this Round already on its way — the pulse retires every Round
+ * while the Event is active — is called off first: it would land after this
+ * and put back the Pairing just replaced, which the Organiser could then
+ * publish without ever having seen it.
+ */
+async function replaceRound(round: RoundDetail): Promise<void> {
+  const key = keys.round(props.eventSlug, props.round.id);
+
+  await queryClient.cancelQueries({ queryKey: key, exact: true });
+  queryClient.setQueryData(key, round);
+}
+
+/**
+ * Say why, and read the Round again: some refusals mean it changed
+ * underneath this screen (another Organiser published it, or results came
+ * in), and controls for a Draft it no longer is can only be refused again.
+ */
+async function refused(caught: unknown, fallback: string): Promise<void> {
+  problem.value = caught instanceof ApiError ? caught.message : fallback;
+
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.round(props.eventSlug, props.round.id), exact: true }),
+    queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug), exact: true }),
+  ]);
 }
 </script>
 
@@ -149,14 +178,13 @@ async function pairAgain(): Promise<void> {
       {{ repairing ? 'Pairing…' : 'Pair again' }}
     </AppButton>
 
-    <p
+    <AppAlert
       v-if="repaired"
       data-testid="paired-again"
-      role="status"
-      class="text-center text-sm text-success"
+      tone="success"
     >
       Paired again
-    </p>
+    </AppAlert>
 
     <AppAlert
       v-if="problem !== null"
