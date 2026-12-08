@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\DB;
  * the Draft review too: Round 1's review covered the field they follow from.
  *
  * Only the current Round's Players are told now. Each later Round tells its
- * Players when it becomes current (`NotifyRoundIsCurrent`).
+ * Players when it becomes current, as its last Result lands
+ * (`StoreGameResultController`).
  */
 class PublishAllRounds
 {
