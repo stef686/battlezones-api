@@ -763,6 +763,41 @@ describe('the pairing format on the format screen', () => {
         expect(view.get<HTMLInputElement>('[data-testid="format-pairing-format-random"]').element.checked).toBe(true);
     });
 
+    it('never sends back a format another organiser changed while this form was being edited', async () => {
+        let format = 'swiss';
+        const fetch = vi.fn((url: string, init?: RequestInit) => {
+            const method = (init?.method ?? 'GET').toUpperCase();
+            const body = String(url).endsWith(`/api/events/${EVENT_SLUG}`)
+                ? eventBody(true, { pairing_format: format, max_attendees: method === 'PATCH' ? 24 : 32 })
+                : { message: 'Not Found.' };
+
+            return Promise.resolve({
+                ok: !('message' in body),
+                status: 'message' in body ? 404 : 200,
+                headers: new Headers(),
+                json: () => Promise.resolve(body),
+            });
+        });
+        vi.stubGlobal('fetch', fetch);
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="event-max-attendees"]').setValue('24');
+
+        // A co-organiser switches the format, and a background refetch brings it in.
+        format = 'knockout';
+        await queryClient.invalidateQueries();
+        await flushPromises();
+
+        await view.get('[data-testid="format-save"]').trigger('submit');
+        await flushPromises();
+
+        const patch = fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH');
+
+        expect(JSON.parse(String((patch?.[1] as RequestInit).body))).toEqual({ max_attendees: 24 });
+    });
+
     it('says before saving which settings the new format will clear', async () => {
         stubApi({
             [`GET /api/events/${EVENT_SLUG}`]: {

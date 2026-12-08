@@ -48,15 +48,16 @@ class GenerateRoundPairings
      * refused because the Attendee has been paired, or commits first and is
      * simply not in the field this reads.
      *
-     * The Event's row is locked first and the Event read afresh under it, so
+     * The Event's row is locked first and the Event read afresh from it, so
      * its pairing format and settings cannot change between being read and
-     * the Round committing: changing the format takes the same lock.
+     * the Round committing: changing the format takes the same lock. Entering
+     * takes it first too, so the two never lock in opposite orders.
      */
     public function execute(Event $event): Round
     {
         return DB::transaction(function () use ($event): Round {
-            Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
-            $event->refresh();
+            $locked = Event::query()->whereKey($event->getKey())->lockForUpdate()->firstOrFail();
+            $event->setRawAttributes($locked->getAttributes(), sync: true);
 
             $roundNumber = $this->nextRoundNumber($event);
 

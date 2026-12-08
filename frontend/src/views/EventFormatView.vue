@@ -132,6 +132,7 @@ function formOf(loaded: EventSummary): EventShape {
 const form = ref<EventShape | null>(null);
 const saved = ref<EventShape | null>(null);
 const pairingFormat = ref<PairingFormat | null>(null);
+const savedPairingFormat = ref<PairingFormat | null>(null);
 
 watch(event, (loaded) => {
   if (loaded === undefined) {
@@ -144,6 +145,7 @@ watch(event, (loaded) => {
     form.value = formOf(loaded);
     saved.value = formOf(loaded);
     pairingFormat.value = loaded.pairing_format;
+    savedPairingFormat.value = loaded.pairing_format;
   }
 }, { immediate: true });
 
@@ -158,7 +160,7 @@ const pairingFormatFixedReason = computed(() => (event.value?.pairing_format_is_
 
 const pairingFormatClears = computed(() => (event.value === undefined || pairingFormat.value === null
   ? []
-  : settingsClearedBy(event.value, pairingFormat.value)));
+  : settingsClearedBy({ ...event.value, pairing_format: savedPairingFormat.value ?? event.value.pairing_format }, pairingFormat.value)));
 
 const changes = computed<EventChanges>(() => {
   const current = form.value;
@@ -172,7 +174,7 @@ const changes = computed<EventChanges>(() => {
 
   if (pairingFormatFixedReason.value === null
     && pairingFormat.value !== null
-    && pairingFormat.value !== event.value?.pairing_format) {
+    && pairingFormat.value !== savedPairingFormat.value) {
     changed.pairing_format = pairingFormat.value;
   }
 
@@ -217,6 +219,7 @@ async function save(): Promise<void> {
     saved.value = formOf(updated);
     form.value = formOf(updated);
     pairingFormat.value = updated.pairing_format;
+    savedPairingFormat.value = updated.pairing_format;
     done.value = true;
   } catch (caught) {
     if (caught instanceof ApiError && caught.kind === 'validation') {

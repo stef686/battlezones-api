@@ -87,10 +87,12 @@ A format cannot hold every setting another can: a Knockout takes no round count 
 Allegiances, and a Round Robin cannot oppose them yet (#276). Creation refuses those combinations,
 but the PATCH does not edit settings, so refusing the switch would leave the Organiser stuck again.
 A change of format instead **clears the settings the new format cannot hold**
-(`EventSettings::fitFor()`), and the Format screen says what will be cleared before saving.
+(`EventSettings::fitFor()`, applied by the Event model on save so the admin panel does it too), and
+the Format screen says what will be cleared before saving.
 
 The check races the first pairing, so both sides take the Event's row lock: the PATCH asks again for
-Rounds under it, and pairing reads the format under it.
+Rounds under it, and pairing reads the format under it. Entering takes that lock first as well, so
+an entry and a first pairing always lock in the same order and cannot deadlock.
 
 ## Amendment: the Registration Mode is always editable
 
