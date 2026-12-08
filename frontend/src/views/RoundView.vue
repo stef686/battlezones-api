@@ -14,7 +14,7 @@
 import { ChevronLeft, ChevronRight, Repeat } from 'lucide-vue-next';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
@@ -34,6 +34,7 @@ const props = defineProps<{ eventSlug: string; roundId: string }>();
 
 const client = useApiClient();
 const route = useRoute();
+const router = useRouter();
 const roundId = computed(() => Number(props.roundId));
 
 const { data: event } = useQuery({
@@ -147,11 +148,19 @@ const reporting = computed(() => {
 });
 
 /**
- * Whether the list is down to the Games still to report. Starts on when the
- * organise hub sent the Organiser here to chase them, and stops mattering the
+ * Whether the list is down to the Games still to report. Held in the address
+ * (`?outstanding=1`), so the organise hub can send an Organiser here to chase
+ * them, and a reload or Back keeps what they chose. It stops mattering the
  * moment the last one is in — the switch goes, and so must the filter.
  */
-const onlyOutstanding = ref(route.query.outstanding === '1');
+const onlyOutstanding = computed({
+  get: () => route.query.outstanding === '1',
+  set: (on: boolean) => {
+    const query = { ...route.query, outstanding: on ? '1' : undefined };
+
+    void router.replace({ query });
+  },
+});
 
 const filteringOutstanding = computed(() => onlyOutstanding.value && (reporting.value?.outstanding ?? 0) > 0);
 
@@ -349,7 +358,7 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
         data-testid="pairings-unmatched"
         class="text-muted-foreground-1"
       >
-        No team in this round matches “{{ search.trim() }}”.
+        {{ filteringOutstanding ? 'No team still to report' : 'No team in this round' }} matches “{{ search.trim() }}”.
       </p>
 
       <!-- One block per Game rather than one row: a Game is a table, two teams

@@ -234,6 +234,20 @@ describe('what is holding up the next round', () => {
             .toBe(`/events/${EVENT_SLUG}/rounds/3?outstanding=1`);
     });
 
+    it('leads to the round filtered until it knows every game has reported', async () => {
+        stubApi({
+            ...withLiveRound([]),
+            [`/api/events/${EVENT_SLUG}/rounds/3`]: { status: 500, body: { message: 'Server Error' } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="rounds-link"]').attributes('href'))
+            .toBe(`/events/${EVENT_SLUG}/rounds/3?outstanding=1`);
+        expect(view.get('[data-testid="rounds-link"]').text()).not.toContain('all reported');
+    });
+
     it('leads to the round unfiltered once every game has reported', async () => {
         stubApi(withLiveRound([
             pairing({ id: 18, table_number: 1, result: { submitted_at: '2026-09-12T12:00:00Z', is_flagged: false } }),

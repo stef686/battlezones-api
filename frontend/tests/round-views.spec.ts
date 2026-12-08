@@ -1617,6 +1617,7 @@ describe('an organiser following a live round', () => {
         expect(shown(view)).toEqual(['pairing-1', 'pairing-2', 'pairing-3', 'pairing-21']);
 
         await view.get('[data-testid="only-outstanding"]').setValue(true);
+        await flushPromises();
 
         expect(shown(view)).toEqual(['pairing-2', 'pairing-3']);
     });
@@ -1628,6 +1629,7 @@ describe('an organiser following a live round', () => {
         await flushPromises();
 
         await view.get('[data-testid="only-outstanding"]').setValue(true);
+        await flushPromises();
         await view.get('[data-testid="game-search"]').setValue('team 3');
 
         expect(shown(view)).toEqual(['pairing-3']);
@@ -1635,6 +1637,31 @@ describe('an organiser following a live round', () => {
         await view.get('[data-testid="game-search"]').setValue('team 1');
 
         expect(shown(view)).toEqual([]);
+        // Team 1 is in the Round; it has reported, which is what hid it.
+        expect(view.get('[data-testid="pairings-unmatched"]').text()).toBe('No team still to report matches “team 1”.');
+    });
+
+    it('keeps the switch and the address in step', async () => {
+        stubApi(routes(MIXED));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="only-outstanding"]').setValue(true);
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.outstanding).toBe('1');
+
+        await view.get('[data-testid="only-outstanding"]').setValue(false);
+        await flushPromises();
+
+        expect(router.currentRoute.value.query.outstanding).toBeUndefined();
+
+        // Arriving at the filtered address with the screen already open turns it on.
+        await router.push(`/events/${EVENT_SLUG}/rounds/4?outstanding=1`);
+        await flushPromises();
+
+        expect(shown(view)).toEqual(['pairing-2', 'pairing-3']);
     });
 
     it('starts filtered when the organise hub sent them to chase results', async () => {
