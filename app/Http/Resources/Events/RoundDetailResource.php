@@ -2,12 +2,14 @@
 
 namespace App\Http\Resources\Events;
 
+use App\Enums\RoundStatus;
 use App\Http\Resources\Events\Concerns\SerialisesAttendeeMembers;
 use App\Http\Resources\Events\Concerns\SerialisesScoreTypes;
 use App\Models\EventAttendee;
 use App\Models\Game;
 use App\Models\GameScore;
 use App\Models\Round;
+use App\Queries\EventStandingsQuery;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -36,6 +38,8 @@ class RoundDetailResource extends JsonResource
 
         $scoreTypes = $this->orderedScoreTypes($this->event);
 
+        $places = $isOrganiser ? $this->standingPlaces() : null;
+
         return [
             'id' => $this->id,
             'number' => $this->number,
@@ -45,7 +49,7 @@ class RoundDetailResource extends JsonResource
                 $scoreTypes,
                 $this->event->primaryScoreType($scoreTypes),
             ),
-            'games' => $this->games->map(function (Game $game) use ($isOrganiser, $rematches, $scoreTypes): array {
+            'games' => $this->games->map(function (Game $game) use ($isOrganiser, $rematches, $scoreTypes, $places): array {
                 $scoresByAttendee = $game->scores
                     ->groupBy('event_attendee_id')
                     ->map(fn ($scores) => $scores->mapWithKeys(
@@ -67,6 +71,14 @@ class RoundDetailResource extends JsonResource
                         'is_flagged' => $game->openResultFlag !== null,
                     ],
                     'attendees' => $game->attendees->map(fn (EventAttendee $attendee): array => [
+                        // Where each Attendee stands, for an Organiser checking
+                        // that a Swiss Draft keeps equal scores together. Sent
+                        // whether or not the Standings are public: they are
+                        // hidden from Players, not from who pairs the Round.
+                        'standing' => $this->when($places !== null && isset($places['positions'][$attendee->id]), fn (): array => [
+                            'position' => $places['positions'][$attendee->id],
+                            'is_shared' => ($places['holders'][$places['positions'][$attendee->id]] ?? 0) > 1,
+                        ]),
                         'id' => $attendee->id,
                         'name' => $attendee->displayName(),
                         'avatar' => $attendee->avatarUrl(),
@@ -83,5 +95,23 @@ class RoundDetailResource extends JsonResource
                 ];
             })->all(),
         ];
+    }
+
+    /**
+     * Every Attendee's place and how many share each, or null where the Round
+     * says nothing by them: anything but a Swiss Draft, and Round 1, where
+     * nobody has played and everyone would read as joint first.
+     *
+     * @return array{positions: array<int, int>, holders: array<int, int>}|null
+     */
+    private function standingPlaces(): ?array
+    {
+        if ($this->status !== RoundStatus::Draft || $this->number <= 1 || ! $this->event->pairing_format->pairsFromStandings()) {
+            return null;
+        }
+
+        $positions = EventStandingsQuery::forEvent($this->event)->positions();
+
+        return ['positions' => $positions, 'holders' => array_count_values($positions)];
     }
 }

@@ -4237,6 +4237,10 @@ export interface operations {
                                     name?: string;
                                     is_winner?: boolean;
                                     allegiance?: string;
+                                    standing?: {
+                                        position?: number;
+                                        is_shared?: boolean;
+                                    };
                                     members?: {
                                         id?: number;
                                         name?: string;

@@ -98,6 +98,22 @@ class EventStandingsQuery
     }
 
     /**
+     * Every Attendee's position alone, keyed by Attendee: the ranking without
+     * the members, totals or movement the full Standings carry, and without
+     * their pages, for a reader that needs every Attendee's place at once.
+     *
+     * @return array<int, int>
+     */
+    public function positions(): array
+    {
+        return DB::query()
+            ->fromSub($this->rankedTotals(), 'standings')
+            ->pluck('position', 'id')
+            ->map(fn (mixed $position): int => (int) $position)
+            ->all();
+    }
+
+    /**
      * @return Builder<EventAttendee>
      */
     private function toQuery(): Builder

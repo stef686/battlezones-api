@@ -328,3 +328,97 @@ test('a knockout swaps round 1 pairings, but its later rounds follow the bracket
 
     expect(pairingsOf($roundTwo))->toBe($before);
 });
+
+/**
+ * A Swiss Event of four with Round 1 played (20–10 on one table, 20–5 on the
+ * other) and Round 2 paired as a Draft: the two winners share first, the
+ * losers stand third and fourth.
+ *
+ * @return array{0: Event, 1: Round, 2: Round}
+ */
+function swissDraftAfterRoundOne(): array
+{
+    $event = pairableEvent();
+    EventAttendee::factory()->count(4)->for($event)->withMember()->create();
+
+    $roundOne = generatePairings($event);
+    $roundOne->update(['status' => RoundStatus::Live]);
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->sole();
+
+    $roundOne->games()->orderBy('table_number')->with('attendees')->get()
+        ->each(function (Game $game, int $index) use ($victoryPoints): void {
+            $game->forceFill(['submitted_at' => now()])->save();
+
+            app(StoreGameScores::class)->execute($game, [
+                $game->attendees[0]->id => [$victoryPoints->id => 20],
+                $game->attendees[1]->id => [$victoryPoints->id => $index === 0 ? 10 : 5],
+            ]);
+        });
+
+    return [$event, $roundOne, generatePairings($event)];
+}
+
+/**
+ * @return array<int, array{position: int, is_shared: bool}|null>
+ */
+function standingsOnRound(Event $event, Round $round, $test): array
+{
+    $response = $test->actingAs(organiserOf($event))
+        ->getJson(route('events.rounds.show', ['event' => $event->slug, 'round' => $round->id]))
+        ->assertSuccessful();
+
+    return collect($response->json('data.games'))
+        ->flatMap(fn (array $game): array => $game['attendees'])
+        ->mapWithKeys(fn (array $attendee): array => [$attendee['id'] => $attendee['standing'] ?? null])
+        ->all();
+}
+
+test('an organiser reviewing a swiss draft is told where each attendee stands, though standings are not public', function () {
+    [$event, $roundOne, $draft] = swissDraftAfterRoundOne();
+
+    expect($event->settings->standingsVisible)->toBeFalse();
+
+    $winners = $roundOne->games()->with('attendees')->orderBy('table_number')->get()
+        ->map(fn (Game $game): int => $game->attendees[0]->id);
+    [$third, $fourth] = $roundOne->games()->with('attendees')->orderBy('table_number')->get()
+        ->map(fn (Game $game): int => $game->attendees[1]->id)->all();
+
+    $standings = standingsOnRound($event, $draft, $this);
+
+    expect($standings[$winners[0]])->toBe(['position' => 1, 'is_shared' => true])
+        ->and($standings[$winners[1]])->toBe(['position' => 1, 'is_shared' => true])
+        ->and($standings[$third])->toBe(['position' => 3, 'is_shared' => false])
+        ->and($standings[$fourth])->toBe(['position' => 4, 'is_shared' => false]);
+});
+
+test('standing places are only sent on a swiss draft after round 1', function (Closure $arrange) {
+    [$event, $round] = $arrange();
+
+    expect(array_filter(standingsOnRound($event, $round, $this)))->toBe([]);
+})->with([
+    'a live round' => [fn () => [($set = swissDraftAfterRoundOne())[0], tap($set[2])->update(['status' => RoundStatus::Live])]],
+    'round 1' => [function () {
+        $event = pairableEvent();
+        EventAttendee::factory()->count(4)->for($event)->withMember()->create();
+
+        return [$event, generatePairings($event)];
+    }],
+    'another format' => [function () {
+        [$event, , $draft] = swissDraftAfterRoundOne();
+        $event->update(['pairing_format' => PairingFormat::Random]);
+
+        return [$event->refresh(), $draft];
+    }],
+]);
+
+test('a player is never sent standing places', function () {
+    [$event, , $draft] = swissDraftAfterRoundOne();
+    $draft->update(['status' => RoundStatus::Live]);
+
+    $response = $this->actingAs(playerOf($event))
+        ->getJson(route('events.rounds.show', ['event' => $event->slug, 'round' => $draft->id]))
+        ->assertSuccessful();
+
+    expect(collect($response->json('data.games'))->flatMap(fn (array $game): array => $game['attendees'])
+        ->every(fn (array $attendee): bool => ! array_key_exists('standing', $attendee)))->toBeTrue();
+});

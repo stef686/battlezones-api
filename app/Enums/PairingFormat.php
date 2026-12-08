@@ -34,6 +34,16 @@ enum PairingFormat: string
     }
 
     /**
+     * Whether each Round is paired from the Standings, so an Organiser
+     * reviewing a Draft checks it by where each Attendee stands. Only Swiss:
+     * the others pair by schedule, bracket or chance.
+     */
+    public function pairsFromStandings(): bool
+    {
+        return $this === self::Swiss;
+    }
+
+    /**
      * Whether Round 1 fixes the field for the rest of the Event: a Round
      * Robin's schedule and a Knockout's bracket are both derived from the
      * Attendees Round 1 places, so nobody can enter once it is Live.
