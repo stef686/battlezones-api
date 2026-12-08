@@ -362,3 +362,64 @@ test('a correction that keeps the same winner is accepted once the next round is
         ])
         ->assertSuccessful();
 });
+
+test('a drop reversed while the next round is a draft is undone by pairing it again', function () {
+    $event = knockoutEvent(8);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    [$a, $b] = advancingFrom($roundOne);
+
+    $dropped = EventAttendee::findOrFail($b);
+    app(DropAttendee::class)->execute($dropped);
+    $roundTwo = generatePairings($event);
+    expect(bracketOf($roundTwo)[0])->toBe([$a]);
+
+    $this->actingAs(organiserOf($event))
+        ->deleteJson(route('events.attendees.undrop', ['event' => $event->slug, 'attendee' => $b]))
+        ->assertSuccessful();
+
+    expect(bracketOf(app(GenerateRoundPairings::class)->regenerate($roundTwo))[0])->toBe([min($a, $b), max($a, $b)]);
+});
+
+test('a drop cannot be reversed once the next round is live, because the place has gone', function () {
+    $event = knockoutEvent(8);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    [, $b] = advancingFrom($roundOne);
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($b));
+    generatePairings($event)->update(['status' => RoundStatus::Live]);
+
+    $this->actingAs(organiserOf($event))
+        ->deleteJson(route('events.attendees.undrop', ['event' => $event->slug, 'attendee' => $b]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['attendee' => 'Their place in the next round has gone to someone else.']);
+
+    expect(EventAttendee::findOrFail($b)->isDropped())->toBeTrue();
+});
+
+test('a dropped attendee\'s unplayed game still blocks the next round until it has a result', function () {
+    $event = knockoutEvent(4);
+    $roundOne = generatePairings($event);
+    $roundOne->update(['status' => RoundStatus::Live]);
+    $game = $roundOne->games()->with('attendees')->orderBy('table_number')->first();
+
+    app(DropAttendee::class)->execute($game->attendees[0]);
+
+    expect(fn () => generatePairings($event))
+        ->toThrow(CannotGeneratePairings::class, 'Round 1 still has results outstanding');
+});
+
+test('an attendee knocked out before dropping can still be undropped, having no place to lose', function () {
+    $event = knockoutEvent(4);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    $knockedOut = $roundOne->games()->with('attendees')->first()->attendees->sortByDesc('id')->first();
+
+    app(DropAttendee::class)->execute($knockedOut);
+    generatePairings($event)->update(['status' => RoundStatus::Live]);
+
+    $this->actingAs(organiserOf($event))
+        ->deleteJson(route('events.attendees.undrop', ['event' => $event->slug, 'attendee' => $knockedOut->id]))
+        ->assertSuccessful();
+});

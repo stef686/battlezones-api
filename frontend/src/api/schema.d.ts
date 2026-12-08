@@ -1761,7 +1761,7 @@ export interface paths {
         post: operations["dropATeam"];
         /**
          * Undrop a Team
-         * @description Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422.
+         * @description Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422. In a Knockout, a Drop can be reversed only while the next Round is a Draft (pairing it again then puts the Attendee back); once that Round is Live it is refused with 422, unless the Attendee was knocked out in their last Game.
          */
         delete: operations["undropATeam"];
         options?: never;
@@ -7749,6 +7749,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        message?: string;
+                        errors?: {
+                            attendee?: string[];
+                        };
+                    } | {
                         message?: string;
                         errors?: {
                             attendee?: string[];
