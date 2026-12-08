@@ -716,7 +716,7 @@ export interface paths {
         };
         /**
          * List Event Standings
-         * @description Paginated standings for an event, computed from Games. A Draft Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored.
+         * @description Paginated standings for an event, computed from Games. A Draft Event answers 404 to everyone but its Organisers. Ranked on Match Points then Victory Points, with tied Attendees sharing a position. Sorting by a Score Type changes the order of the list but never the reported position. Movement is places gained since the round before the one being played, computed the same way; it is null until two rounds have been scored. A Knockout ranks on how far each Attendee got instead: those still in share the top, then everyone else by the Round they were Eliminated in, latest first, sharing a position with no tiebreak; a Dropped Attendee is Eliminated in the Round they would next have played. Totals are still sent, but rank nothing there.
          */
         get: operations["listEventStandings"];
         put?: never;
@@ -4327,6 +4327,7 @@ export interface operations {
                             id?: number;
                             position?: number;
                             movement?: number;
+                            eliminated_in_round?: string | null;
                             attendee?: {
                                 id?: number;
                                 name?: string;
@@ -4388,7 +4389,7 @@ export interface operations {
                             } | null;
                             /** @description When a Round was last created, published or unpublished. Null when the Event has no Rounds. */
                             rounds: string | null;
-                            /** @description When a score last changed. Null before any result is in. */
+                            /** @description When a score last changed, or in a Knockout when a Game did, such as an Organiser naming who goes through. Null before any result is in. */
                             standings: string | null;
                             /** @description When a Poll was last opened, closed or changed. Null when the Event has no Polls. */
                             polls: string | null;

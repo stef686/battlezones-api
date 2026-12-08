@@ -27,6 +27,10 @@ class EventStandingResource extends JsonResource
             // until two Rounds have results to compare, which is a table with
             // no arrows rather than a table full of dashes.
             'movement' => $this->movement(),
+            // The Knockout Round this Attendee went out in, which is what
+            // their position stands for there; null while still in, and in
+            // every other format.
+            'eliminated_in_round' => $this->eliminatedInRound,
             'attendee' => [
                 'id' => $this->attendee->id,
                 'name' => $this->attendee->displayName(),

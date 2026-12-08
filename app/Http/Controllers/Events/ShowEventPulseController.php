@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Events;
 
+use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\EventPoll;
+use App\Models\Game;
 use App\Models\GameScore;
 use App\Models\Round;
 use Illuminate\Http\JsonResponse;
@@ -44,7 +46,7 @@ class ShowEventPulseController extends Controller
     ]])]
     #[ResponseField('data.current_round', 'object', 'The highest-numbered Live Round, or null before any Round is published.', nullable: true)]
     #[ResponseField('data.rounds', 'string', 'When a Round was last created, published or unpublished. Null when the Event has no Rounds.', nullable: true)]
-    #[ResponseField('data.standings', 'string', 'When a score last changed. Null before any result is in.', nullable: true)]
+    #[ResponseField('data.standings', 'string', 'When a score last changed, or in a Knockout when a Game did, such as an Organiser naming who goes through. Null before any result is in.', nullable: true)]
     #[ResponseField('data.polls', 'string', 'When a Poll was last opened, closed or changed. Null when the Event has no Polls.', nullable: true)]
     public function __invoke(Request $request, Event $event): JsonResponse
     {
@@ -65,21 +67,39 @@ class ShowEventPulseController extends Controller
                 'rounds' => $this->stamp(
                     Round::query()->where('event_id', $event->getKey())->max('updated_at'),
                 ),
-                // Standings are aggregated from the scores, so the scores are
-                // what the stamp watches: a correction that leaves the Game row
-                // alone still moves them.
-                'standings' => $this->stamp(
-                    GameScore::query()
-                        ->join('games', 'games.id', '=', 'game_scores.game_id')
-                        ->join('rounds', 'rounds.id', '=', 'games.round_id')
-                        ->where('rounds.event_id', $event->getKey())
-                        ->max('game_scores.updated_at'),
-                ),
+                'standings' => $this->stamp($this->standingsChangedAt($event)),
                 'polls' => $this->stamp(
                     EventPoll::query()->where('event_id', $event->getKey())->max('updated_at'),
                 ),
             ],
         ]);
+    }
+
+    /**
+     * Standings are aggregated from the scores, so the scores are what the
+     * stamp watches: a correction that leaves the Game row alone still moves
+     * them. A Knockout's also move when an Organiser names who goes through
+     * from a level Game, which touches the Game and no score, so there the
+     * Games are watched too.
+     */
+    private function standingsChangedAt(Event $event): ?string
+    {
+        $scoresChangedAt = GameScore::query()
+            ->join('games', 'games.id', '=', 'game_scores.game_id')
+            ->join('rounds', 'rounds.id', '=', 'games.round_id')
+            ->where('rounds.event_id', $event->getKey())
+            ->max('game_scores.updated_at');
+
+        if ($event->pairing_format !== PairingFormat::Knockout) {
+            return $scoresChangedAt === null ? null : (string) $scoresChangedAt;
+        }
+
+        $gamesChangedAt = Game::query()
+            ->join('rounds', 'rounds.id', '=', 'games.round_id')
+            ->where('rounds.event_id', $event->getKey())
+            ->max('games.updated_at');
+
+        return max((string) $scoresChangedAt, (string) $gamesChangedAt) ?: null;
     }
 
     /**

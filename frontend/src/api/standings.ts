@@ -16,6 +16,11 @@ export interface Standing {
      * better one.
      */
     movement: number | null;
+    /**
+     * The Knockout Round this team went out in, which is what its position
+     * stands for there. Null while it is still in, and in every other format.
+     */
+    eliminated_in_round?: number | null;
     /** `dropped_at` marks a team that has left; its row ranks where its results put it all the same. */
     attendee: { id: number; name: string; avatar?: string | null; dropped_at?: string | null; members: AttendeeMember[] };
     scores: { value: number | string; score_type: StandingColumn }[];

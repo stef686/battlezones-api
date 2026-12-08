@@ -18,12 +18,14 @@ class Standing
     /**
      * @param  Collection<int, array{value: string, scoreType: EventScoreType}>  $scores
      * @param  int|null  $previousPosition  Where this Attendee stood going into the Round being played, or null before there are two scored Rounds to compare.
+     * @param  int|null  $eliminatedInRound  The Knockout Round this Attendee went out in, or null while still in and outside a Knockout.
      */
     public function __construct(
         public int $position,
         public EventAttendee $attendee,
         public Collection $scores,
         public ?int $previousPosition = null,
+        public ?int $eliminatedInRound = null,
     ) {}
 
     /**
