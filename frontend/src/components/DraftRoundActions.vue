@@ -18,7 +18,7 @@
  * Pairing as it was.
  */
 import { useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
@@ -34,6 +34,11 @@ const props = defineProps<{
   round: RoundDetail;
   /** Whether its Games may be recombined: never in a Round Robin, which follows its schedule. */
   swappable: boolean;
+  /**
+   * A swap on its way. Publishing or pairing again meanwhile would race it,
+   * and whichever answer landed last would be what the screen showed.
+   */
+  swapSending: boolean;
 }>();
 
 /** Whether a tap on a Game picks it for a swap. The Round screen owns the picking. */
@@ -41,7 +46,7 @@ const swapping = defineModel<boolean>('swapping', { required: true });
 
 const client = useApiClient();
 const queryClient = useQueryClient();
-const { replaceRound, rereadRound } = useDraftRoundWrites(() => props.eventSlug, () => props.round.id);
+const { replaceRound, rereadRound } = useDraftRoundWrites(() => props.eventSlug);
 
 const confirming = ref(false);
 const publishing = ref(false);
@@ -51,8 +56,18 @@ const repairing = ref(false);
 const repaired = ref(false);
 const problem = ref<string | null>(null);
 
+/**
+ * A publish or a pairing again on its way, which the Round screen holds the
+ * swap picking for, as this holds its own buttons for a swap.
+ */
+const writing = defineModel<boolean>('writing', { default: false });
+
 /** One request at a time: publishing a Pairing being replaced would race it. */
-const busy = computed(() => publishing.value || repairing.value);
+const busy = computed(() => publishing.value || repairing.value || props.swapSending);
+
+watch(() => publishing.value || repairing.value, (inFlight) => {
+  writing.value = inFlight;
+});
 
 const title = computed(() => roundTitle(props.round));
 
@@ -84,10 +99,12 @@ async function publish(): Promise<void> {
   problem.value = null;
   repaired.value = false;
 
-  try {
-    const published = await publishRound(client, props.eventSlug, props.round.id);
+  const roundId = props.round.id;
 
-    await replaceRound(published);
+  try {
+    const published = await publishRound(client, props.eventSlug, roundId);
+
+    await replaceRound(roundId, published);
     await Promise.all([
       // Exact: the publish answered with this Round, and no other changed.
       queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug), exact: true }),
@@ -97,7 +114,7 @@ async function publish(): Promise<void> {
       queryClient.invalidateQueries({ queryKey: keys.myGame(props.eventSlug) }),
     ]);
   } catch (caught) {
-    await refused(caught, 'The round could not be published.');
+    await refused(roundId, caught, 'The round could not be published.');
   } finally {
     publishing.value = false;
   }
@@ -108,24 +125,26 @@ async function pairAgain(): Promise<void> {
   problem.value = null;
   repaired.value = false;
 
+  const roundId = props.round.id;
+
   try {
-    const paired = await regenerateRound(client, props.eventSlug, props.round.id);
+    const paired = await regenerateRound(client, props.eventSlug, roundId);
 
     // The Round keeps its id, number and status, so nothing but its own
     // detail changed and the list of Rounds is left as it is.
-    await replaceRound(paired);
+    await replaceRound(roundId, paired);
     repaired.value = true;
   } catch (caught) {
-    await refused(caught, 'The round could not be paired again.');
+    await refused(roundId, caught, 'The round could not be paired again.');
   } finally {
     repairing.value = false;
   }
 }
 
-async function refused(caught: unknown, fallback: string): Promise<void> {
+async function refused(roundId: number, caught: unknown, fallback: string): Promise<void> {
   problem.value = caught instanceof ApiError ? caught.message : fallback;
 
-  await rereadRound();
+  await rereadRound(roundId);
 }
 </script>
 
