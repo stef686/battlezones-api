@@ -25,11 +25,6 @@ class CannotNameAdvancingAttendee extends RuntimeException
         return new self('This game is not level, so its result already says who goes through.');
     }
 
-    public static function nextRoundPaired(int $nextRound): self
-    {
-        return new self("Round {$nextRound} has been paired, so who went through from this game can no longer change.");
-    }
-
     public function render(Request $request): JsonResponse
     {
         return response()->json(['message' => $this->getMessage()], 422);

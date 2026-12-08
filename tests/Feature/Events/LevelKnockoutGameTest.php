@@ -104,20 +104,24 @@ test('only one of the two who played can be named', function () {
         ->assertJsonValidationErrors(['attendee_id' => 'Choose one of the two who played this game.']);
 });
 
-test('the choice can change until the next round is paired, and not after', function () {
-    [$event, , , $level] = knockoutWithALevelGame();
+test('changing the choice while the next round is a draft pairs it again, and is refused once it is live', function () {
+    [$event, , $decided, $level] = knockoutWithALevelGame();
+    [$first, $second] = [$level->attendees[0], $level->attendees[1]];
     $this->actingAs(organiserOf($event));
 
-    nameAdvancing($event, $level, $level->attendees[0]->id)->assertSuccessful();
-    nameAdvancing($event, $level, $level->attendees[1]->id)->assertSuccessful();
+    nameAdvancing($event, $level, $first->id)->assertSuccessful();
+    $final = generatePairings($event);
 
-    generatePairings($event);
+    nameAdvancing($event, $level, $second->id)->assertSuccessful();
+    expect(pairingsOf($final))->toBe([collect([$decided->attendees[0]->id, $second->id])->sort()->values()->all()]);
 
-    nameAdvancing($event, $level, $level->attendees[0]->id)
+    $final->update(['status' => RoundStatus::Live]);
+
+    nameAdvancing($event, $level, $first->id)
         ->assertUnprocessable()
-        ->assertJsonPath('message', 'Round 2 has been paired, so who went through from this game can no longer change.');
+        ->assertJsonPath('message', 'The next round is under way with the original winner.');
 
-    expect($level->fresh()->advancing_attendee_id)->toBe($level->attendees[1]->id);
+    expect($level->fresh()->advancing_attendee_id)->toBe($second->id);
 });
 
 test('the next round waits until the level game has someone named', function () {
@@ -200,11 +204,11 @@ test('a correction that decides a level game takes the place of the choice', fun
     expect($level->fresh()->advancing_attendee_id)->toBeNull();
 });
 
-test('once the next round is paired, a correction is judged on who went through, the choice included', function () {
+test('once the next round is live, a correction is judged on who went through, the choice included', function () {
     [$event, , , $level] = knockoutWithALevelGame();
     [$chosen, $other] = [$level->attendees[0], $level->attendees[1]];
     $level->forceFill(['advancing_attendee_id' => $chosen->id])->save();
-    generatePairings($event);
+    generatePairings($event)->update(['status' => RoundStatus::Live]);
 
     $this->actingAs(organiserOf($event));
 
@@ -247,4 +251,19 @@ test('an attendee who has dropped cannot be named to go through', function () {
         ->assertJsonValidationErrors(['attendee_id' => 'They have dropped, so they cannot go through.']);
 
     expect($level->fresh()->advancing_attendee_id)->toBeNull();
+});
+
+test('the choice stays open while the next round is a draft, and closes once it is live', function () {
+    [$event, , , $level] = knockoutWithALevelGame();
+    $level->forceFill(['advancing_attendee_id' => $level->attendees[0]->id])->save();
+    $final = generatePairings($event);
+    $this->actingAs(organiserOf($event));
+
+    $this->getJson(route('events.games.show', ['event' => $event->slug, 'game' => $level->id]))
+        ->assertJsonPath('data.advancing.is_choice_open', true);
+
+    $final->update(['status' => RoundStatus::Live]);
+
+    $this->getJson(route('events.games.show', ['event' => $event->slug, 'game' => $level->id]))
+        ->assertJsonPath('data.advancing.is_choice_open', false);
 });

@@ -112,7 +112,8 @@ class GameDetailResource extends JsonResource
      * `needs_choice` marks a played Game level on every ranked Score Type,
      * which an Organiser settles by naming `attendee_id`; until they do it is
      * null and the next Round waits. `is_choice_open` says the choice can
-     * still be made or changed, which stops once the next Round is paired.
+     * still be made or changed: until the next Round goes Live or has results,
+     * a Draft one being paired again to follow it.
      *
      * @param  Collection<int, EventScoreType>  $scoreTypes
      * @return array{attendee_id: int|null, needs_choice: bool, is_choice_open: bool}|null
@@ -130,7 +131,18 @@ class GameDetailResource extends JsonResource
         return [
             'attendee_id' => $this->goesThroughId($scoreTypes),
             'needs_choice' => $needsChoice,
-            'is_choice_open' => $needsChoice && ! $event->rounds()->where('number', $this->round->number + 1)->exists(),
+            'is_choice_open' => $needsChoice && $this->nextRoundCanFollow(),
         ];
+    }
+
+    /**
+     * Whether the next Round, if paired, could still be paired again to
+     * follow a change of who went through: a Draft with no results.
+     */
+    private function nextRoundCanFollow(): bool
+    {
+        $nextRound = $this->round->event->rounds()->where('number', $this->round->number + 1)->first();
+
+        return $nextRound === null || ($nextRound->isDraft() && ! $nextRound->hasResults());
     }
 }

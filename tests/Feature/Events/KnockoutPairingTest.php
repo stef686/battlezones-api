@@ -11,6 +11,7 @@ use App\Models\EventAttendee;
 use App\Models\EventPoll;
 use App\Models\Game;
 use App\Models\Round;
+use Illuminate\Testing\TestResponse;
 
 /**
  * A Knockout Event ranked on Match Points, then Victory Points.
@@ -331,18 +332,60 @@ function knockoutWithRoundTwoPaired(): array
     return [$event, $game, $winner, $loser];
 }
 
-test('a correction that would change who went through is refused once the next round is paired', function (int $winnerScore, int $loserScore) {
-    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+/**
+ * Correct a Game so that $winner takes it 20–10, as an Organiser.
+ */
+function correctKnockoutGame(Event $event, Game $game, EventAttendee $winner, EventAttendee $loser, int $winnerScore = 20, int $loserScore = 10): TestResponse
+{
+    return test()->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+        'scores' => [
+            $winner->id => ['victory-points' => $winnerScore],
+            $loser->id => ['victory-points' => $loserScore],
+        ],
+    ]);
+}
 
-    $this->actingAs(organiserOf($event))
-        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
-            'scores' => [
-                $winner->id => ['victory-points' => $winnerScore],
-                $loser->id => ['victory-points' => $loserScore],
-            ],
-        ])
+test('a correction that changes who went through while the next round is a draft pairs it again with the new winner', function () {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    $roundTwo = $event->rounds()->where('number', 2)->sole();
+
+    $this->actingAs(organiserOf($event));
+    correctKnockoutGame($event, $game, $loser, $winner)->assertSuccessful();
+
+    $paired = collect(bracketOf($roundTwo))->flatten();
+
+    expect($paired)->toContain($loser->id)
+        ->and($paired)->not->toContain($winner->id)
+        ->and($event->rounds()->count())->toBe(2);
+});
+
+test('a correction that changes who went through is refused once the next round is live, and accepted again after unpublishing it', function () {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    $roundTwo = $event->rounds()->where('number', 2)->sole();
+    $roundTwo->update(['status' => RoundStatus::Live]);
+    $this->actingAs(organiserOf($event));
+
+    correctKnockoutGame($event, $game, $loser, $winner)
         ->assertUnprocessable()
-        ->assertJsonPath('message', 'Round 2 has been paired with the original winner, so this result can no longer change who went through.');
+        ->assertJsonPath('message', 'The next round is under way with the original winner.');
+
+    expect(collect(bracketOf($roundTwo))->flatten())->toContain($winner->id);
+
+    $this->deleteJson(route('events.rounds.unpublish', ['event' => $event->slug, 'round' => $roundTwo->id]))->assertSuccessful();
+
+    correctKnockoutGame($event, $game, $loser, $winner)->assertSuccessful();
+    expect(collect(bracketOf($roundTwo))->flatten())->toContain($loser->id);
+});
+
+test('a correction that changes who went through is refused for good once the next round has results', function (int $winnerScore, int $loserScore) {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    $roundTwo = $event->rounds()->where('number', 2)->sole();
+    playKnockoutRound($roundTwo);
+    $this->actingAs(organiserOf($event));
+
+    correctKnockoutGame($event, $game, $winner, $loser, $winnerScore, $loserScore)
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'The next round has results, so who went through can no longer change.');
 
     expect($game->scores()->where('event_attendee_id', $winner->id)->where('event_score_type_id', $event->scoreTypes()->where('slug', 'victory-points')->value('id'))->value('value'))->toEqual(20);
 })->with([
@@ -350,8 +393,9 @@ test('a correction that would change who went through is refused once the next r
     'a level game' => [15, 15],
 ]);
 
-test('a correction that keeps the same winner is accepted once the next round is paired', function () {
+test('a correction that keeps the same winner is accepted whatever state the next round is in', function () {
     [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    playKnockoutRound($event->rounds()->where('number', 2)->sole());
 
     $this->actingAs(organiserOf($event))
         ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
@@ -456,4 +500,16 @@ test('an attendee knocked out before dropping can still be undropped, having no 
     $this->actingAs(organiserOf($event))
         ->deleteJson(route('events.attendees.undrop', ['event' => $event->slug, 'attendee' => $knockedOut->id]))
         ->assertSuccessful();
+});
+
+test('a correction that leaves a game level with the next round a draft asks for someone to be named first', function () {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    $roundTwo = $event->rounds()->where('number', 2)->sole();
+    $this->actingAs(organiserOf($event));
+
+    correctKnockoutGame($event, $game, $winner, $loser, 15, 15)
+        ->assertUnprocessable()
+        ->assertJsonPath('message', "The game on table {$game->table_number} is level on every ranked score. An organiser has to name who goes through from it.");
+
+    expect(collect(bracketOf($roundTwo))->flatten())->toContain($winner->id);
 });
