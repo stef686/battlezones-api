@@ -30,17 +30,18 @@ class FollowBracket
      */
     public function lockNextRound(Round $round): ?Round
     {
-        return Round::query()
-            ->where('event_id', $round->event_id)
-            ->where('number', $round->number + 1)
-            ->lockForUpdate()
-            ->first();
+        return Round::lockNumbered($round->event_id, $round->number + 1);
     }
 
     /**
+     * Whether the next Round can take the change: $goesThroughId is who goes
+     * through once it is made. A Draft can only be paired again with
+     * someone in the slot, so a change that leaves the Game level with
+     * nobody named is refused while there is a next Round to follow it.
+     *
      * @throws BracketHasMovedOn
      */
-    public function ensureCanFollow(?Round $nextRound): void
+    public function ensureCanFollow(?Round $nextRound, ?int $goesThroughId): void
     {
         if ($nextRound === null) {
             return;
@@ -52,6 +53,10 @@ class FollowBracket
 
         if ($nextRound->isLive()) {
             throw BracketHasMovedOn::nextRoundUnderWay();
+        }
+
+        if ($goesThroughId === null) {
+            throw BracketHasMovedOn::levelWithNobodyNamed();
         }
     }
 

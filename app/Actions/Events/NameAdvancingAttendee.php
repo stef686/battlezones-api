@@ -55,7 +55,7 @@ class NameAdvancingAttendee
                 return $game;
             }
 
-            $this->followBracket->ensureCanFollow($nextRound);
+            $this->followBracket->ensureCanFollow($nextRound, $attendeeId);
 
             $game->forceFill(['advancing_attendee_id' => $attendeeId])->save();
 

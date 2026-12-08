@@ -290,6 +290,37 @@ describe('correcting a game\'s result', () => {
         await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('game'));
     });
 
+    it('asks on a knockout game who goes through should the result be level, and sends it with the correction', async () => {
+        const knockout = gameBody(SUBMITTED, STORED);
+        const fetch = stubApi({
+            [`PUT /api/events/${EVENT_SLUG}/games/18/result`]: scored(),
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: { data: { ...knockout.data, advancing: { attendee_id: 9, needs_choice: false, is_choice_open: false } } } },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: { data: { current_round: null, rounds: null, standings: null, polls: null } } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true) },
+        });
+
+        const view = await mountView();
+
+        await view.get('[data-testid="score-input-9-victory-points"]').setValue('70');
+        await view.get('[data-testid="advancing-if-level"]').setValue('10');
+        await view.get('form').trigger('submit');
+        await flushPromises();
+
+        const sent = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/games/18/result') && init?.method === 'PUT');
+        expect(JSON.parse(sent![1]?.body as string)).toEqual({
+            scores: { 9: { 'victory-points': 70 }, 10: { 'victory-points': 70 } },
+            advancing_attendee_id: 10,
+        });
+    });
+
+    it('asks nothing about going through outside a knockout', async () => {
+        stubScored();
+
+        const view = await mountView();
+
+        expect(view.find('[data-testid="advancing-if-level"]').exists()).toBe(false);
+    });
+
     it('says why a knockout correction was refused and stays on the form', async () => {
         stubScored(SUBMITTED, {
             [`PUT /api/events/${EVENT_SLUG}/games/18/result`]: { status: 422, body: { message: 'The next round is under way with the original winner.' } },

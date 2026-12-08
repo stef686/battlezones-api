@@ -70,10 +70,6 @@ class UndropAttendee
             return null;
         }
 
-        return Round::query()
-            ->where('event_id', $attendee->event_id)
-            ->where('number', $number)
-            ->lockForUpdate()
-            ->first();
+        return Round::lockNumbered($attendee->event_id, $number);
     }
 }

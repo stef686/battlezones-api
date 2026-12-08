@@ -4272,7 +4272,7 @@ export interface operations {
                                 attendee_id: number | null;
                                 /** @description Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through. */
                                 needs_choice: boolean;
-                                /** @description Whether that choice can still be made or changed: true until the next Round is paired. */
+                                /** @description Whether that choice can still be made or changed: true until the next Round is Live or has results, a Draft one being paired again to follow a change. */
                                 is_choice_open: boolean;
                             } | null;
                             attendees?: {
@@ -6423,6 +6423,8 @@ export interface operations {
                 "application/json": {
                     /** @description Scores keyed by Attendee id, then by Score Type slug. Every Attendee in the Game must be present with a value for every submitted Score Type, each a number of up to two decimal places. Derived Score Types are rejected. */
                     scores: Record<string, never>;
+                    /** @description Knockout only: who goes through should the corrected result be level on every ranked Score Type. One of the two in the Game, not one who has dropped. Ignored where the result decides the Game. Needed to correct a Game to level while the next Round is a Draft. */
+                    advancing_attendee_id?: number;
                 };
             };
         };
@@ -6752,7 +6754,7 @@ export interface operations {
                                 attendee_id: number | null;
                                 /** @description Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through. */
                                 needs_choice: boolean;
-                                /** @description Whether that choice can still be made or changed: true until the next Round is paired. */
+                                /** @description Whether that choice can still be made or changed: true until the next Round is Live or has results, a Draft one being paired again to follow a change. */
                                 is_choice_open: boolean;
                             } | null;
                             attendees?: {

@@ -50,7 +50,7 @@ class UpdateGameResultController extends Controller
     #[Response(status: 422, content: ['message' => 'The next round is under way with the original winner.'], description: 'A Knockout Game corrected so that someone else, or nobody, goes through, once the next Round is Live; or, with "The next round has results, so who went through can no longer change.", once it has results.')]
     public function __invoke(UpdateGameResultRequest $request, Event $event, Game $game): GameDetailResource
     {
-        $this->correctGameResult->execute($game, $request->scoresByAttendeeId(), $request->user());
+        $this->correctGameResult->execute($game, $request->scoresByAttendeeId(), $request->user(), $request->advancingAttendeeId());
 
         ResultEdited::dispatch($game->refresh(), $request->user());
 

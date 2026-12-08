@@ -75,6 +75,23 @@ class Round extends Model
         return $this->status === RoundStatus::Live;
     }
 
+    /**
+     * Round $number of an Event, under its row lock, or null where there is
+     * none.
+     *
+     * The id is read first and the row then locked by primary key. `rounds`
+     * has no index on `(event_id, number)`, so a locking read on those two
+     * would scan the Event's Rounds through `event_id` and lock every one it
+     * passed, and two transactions locking Rounds in different orders could
+     * then deadlock. Locked by key, only the one row is held.
+     */
+    public static function lockNumbered(int $eventId, int $number): ?self
+    {
+        $id = self::query()->where('event_id', $eventId)->where('number', $number)->value('id');
+
+        return $id === null ? null : self::query()->whereKey($id)->lockForUpdate()->first();
+    }
+
     public function isDraft(): bool
     {
         return $this->status === RoundStatus::Draft;

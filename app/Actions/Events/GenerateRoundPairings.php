@@ -17,6 +17,7 @@ use App\Services\HungarianMatcher;
 use App\Services\KnockoutBracket;
 use App\Services\RoundRobinSchedule;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -214,8 +215,9 @@ class GenerateRoundPairings
         // Under the previous Round's row lock, which naming who goes through
         // and correcting a Result take too, so neither can change who went
         // through between this reading it and the new Round committing.
-        $previous = $event->rounds()->where('number', $roundNumber - 1)->lockForUpdate()->sole()
-            ->games()->with(['attendees', 'scores'])->get()->keyBy('bracket_slot');
+        $previousRound = Round::lockNumbered($event->getKey(), $roundNumber - 1)
+            ?? throw (new ModelNotFoundException())->setModel(Round::class);
+        $previous = $previousRound->games()->with(['attendees', 'scores'])->get()->keyBy('bracket_slot');
 
         $rankingScoreTypes = $this->rankingScoreTypes($event);
         $advancing = [];

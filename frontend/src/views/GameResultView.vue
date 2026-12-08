@@ -14,7 +14,7 @@
  */
 import { ChevronLeft } from 'lucide-vue-next';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 
 import { useApiClient } from '@/api';
@@ -28,6 +28,7 @@ import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
+import SelectField from '@/components/SelectField.vue';
 import { dayAndTimeIn } from '@/lib/dates';
 import { useSessionStore } from '@/stores/session';
 
@@ -96,6 +97,23 @@ const ORGANISER_CONFLICT = 'Somebody else entered this result first. It stands a
 /** The Result as entered, or null until every input holds a number. */
 const scores = ref<Scores | null>(null);
 const submitting = ref(false);
+
+/**
+ * Who goes through should a Knockout correction leave the Game level: asked
+ * with the scores, because a level Result cannot be recorded while the next
+ * Round waits on someone for the slot. Starts from who goes through now.
+ */
+const asksWhoGoesThrough = computed(() => hasResult.value && game.value?.advancing != null);
+const advancingIfLevel = ref('');
+
+watch(game, (loaded) => {
+  if (advancingIfLevel.value === '' && loaded?.advancing?.attendee_id != null) {
+    advancingIfLevel.value = String(loaded.advancing.attendee_id);
+  }
+}, { immediate: true });
+
+const advancingOptions = computed(() => (game.value?.attendees ?? [])
+  .map((attendee) => ({ value: String(attendee.id), label: attendee.name })));
 const problem = ref<string | null>(null);
 
 /**
@@ -165,7 +183,13 @@ async function correct(): Promise<void> {
   problem.value = null;
 
   try {
-    const corrected = await correctGameResult(client, props.eventSlug, game.value.id, scores.value);
+    const corrected = await correctGameResult(
+      client,
+      props.eventSlug,
+      game.value.id,
+      scores.value,
+      asksWhoGoesThrough.value && advancingIfLevel.value !== '' ? Number(advancingIfLevel.value) : null,
+    );
 
     await settle(corrected);
     await queryClient.invalidateQueries({ queryKey: keys.flags(props.eventSlug) });
@@ -316,6 +340,15 @@ async function submit(): Promise<void> {
           :score-types="game.score_types"
           :attendees="game.attendees"
           :seeded="hasResult"
+        />
+
+        <SelectField
+          v-if="asksWhoGoesThrough"
+          v-model="advancingIfLevel"
+          label="If it ends level, who goes through?"
+          hint="Only used if the result is a draw on every ranked score."
+          :options="advancingOptions"
+          testid="advancing-if-level"
         />
 
         <div

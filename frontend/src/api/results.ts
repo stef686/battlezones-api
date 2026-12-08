@@ -193,14 +193,22 @@ async function reconcile(
  * a Bye's included, is a submission whoever makes it, and the API refuses a
  * correction with nothing to correct. The change is recorded against the
  * Organiser's name.
+ *
+ * On a Knockout Game, `advancingIfLevel` says who goes through should the
+ * corrected Result be level; the API ignores it where the Result decides.
  */
 export function correctGameResult(
     client: ApiClient,
     eventSlug: string,
     gameId: number,
     scores: Scores,
+    advancingIfLevel: number | null = null,
 ): Promise<Game> {
-    return client.put<{ data: Game }>(`/api/events/${eventSlug}/games/${gameId}/result`, { scores: scoresForRequest(scores) })
+    const body = advancingIfLevel === null
+        ? { scores: scoresForRequest(scores) }
+        : { scores: scoresForRequest(scores), advancing_attendee_id: advancingIfLevel };
+
+    return client.put<{ data: Game }>(`/api/events/${eventSlug}/games/${gameId}/result`, body)
         .then((response) => response.data);
 }
 
