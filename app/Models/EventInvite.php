@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $token
  * @property Carbon $expires_at
  * @property Carbon|null $revoked_at
+ * @property Carbon|null $sent_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read EventAttendee|null $attendee
@@ -42,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @method static Builder<static>|EventInvite whereInvitedById($value)
  * @method static Builder<static>|EventInvite whereRevokedAt($value)
  * @method static Builder<static>|EventInvite whereRole($value)
+ * @method static Builder<static>|EventInvite whereSentAt($value)
  * @method static Builder<static>|EventInvite whereToken($value)
  * @method static Builder<static>|EventInvite whereUpdatedAt($value)
  * @method static Builder<static>|EventInvite whereUserId($value)
@@ -62,6 +64,7 @@ class EventInvite extends Model
         'token',
         'expires_at',
         'revoked_at',
+        'sent_at',
     ];
 
     /**
@@ -80,6 +83,7 @@ class EventInvite extends Model
             'role' => EventInviteRole::class,
             'expires_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'sent_at' => 'datetime',
         ];
     }
 

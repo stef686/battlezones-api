@@ -35,7 +35,7 @@ class EventInviteResource extends JsonResource
                 'starts_at' => $invite->event->starts_at,
                 'ends_at' => $invite->event->ends_at,
             ]),
-            'sent_at' => $invite->updated_at?->toIso8601ZuluString(),
+            'sent_at' => $invite->sent_at?->toIso8601ZuluString(),
             'expires_at' => $invite->expires_at,
             'has_expired' => $invite->hasExpired(),
             'revoked_at' => $invite->revoked_at,

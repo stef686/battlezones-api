@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Events\SendEventInvite;
+use App\Actions\Users\ClaimAccount;
 use App\Enums\EventInviteRole;
 use App\Models\Event;
 use App\Models\EventAttendee;
@@ -32,7 +33,7 @@ test('an organiser sees the captains they invited who have not entered yet', fun
         ->assertJsonPath('data.0.id', $named->id)
         ->assertJsonPath('data.0.name', 'Horus Lupercal')
         ->assertJsonPath('data.0.email', 'horus@example.com')
-        ->assertJsonPath('data.0.sent_at', $named->updated_at->toIso8601ZuluString())
+        ->assertJsonPath('data.0.sent_at', now()->toIso8601ZuluString())
         ->assertJsonPath('data.0.has_expired', false)
         ->assertJsonPath('data.1.id', $unnamed->id)
         ->assertJsonPath('data.1.email', 'nameless@example.com');
@@ -101,10 +102,15 @@ test('an event only its organisers can see answers not found to anyone else', fu
 test('sending an invite again renews the same invite, and the list shows when it went', function () {
     $event = Event::factory()->published()->create();
     $invite = inviteCaptainTo($event, 'horus@example.com', 'Horus Lupercal');
-    $invite->update(['expires_at' => now()->subDay()]);
     $organiser = organiserOf($event);
 
-    $this->travel(1)->hours();
+    // The Event has ended and the Invite has lapsed, but the Organiser has not
+    // completed it yet.
+    $this->travelTo($event->ends_at->copy()->addDays(3));
+
+    $this->actingAs($organiser)
+        ->getJson(outstandingInvitesRoute($event))
+        ->assertJsonPath('data.0.has_expired', true);
 
     $this->actingAs($organiser)
         ->postJson(route('events.invites.store', ['event' => $event->slug]), ['email' => 'horus@example.com'])
@@ -118,4 +124,34 @@ test('sending an invite again renews the same invite, and the list shows when it
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.sent_at', now()->toIso8601ZuluString())
         ->assertJsonPath('data.0.has_expired', false);
+});
+
+test('sending again to a claimed account still records when it went', function () {
+    $event = Event::factory()->published()->create();
+    $captain = User::factory()->create(['email' => 'horus@example.com']);
+    $organiser = organiserOf($event);
+    app(SendEventInvite::class)->handle($event, $captain->email, EventInviteRole::Captain, invitedBy: $organiser);
+
+    $this->travel(1)->hours();
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.invites.store', ['event' => $event->slug]), ['email' => 'horus@example.com'])
+        ->assertCreated();
+
+    $this->actingAs($organiser)
+        ->getJson(outstandingInvitesRoute($event))
+        ->assertJsonPath('data.0.sent_at', now()->toIso8601ZuluString());
+});
+
+test('claiming an account does not change when its invite was sent', function () {
+    $event = Event::factory()->published()->create();
+    $invite = inviteCaptainTo($event, 'horus@example.com');
+    $sentAt = now()->toIso8601ZuluString();
+
+    $this->travel(1)->hours();
+    app(ClaimAccount::class)->handle($invite->user, 'a-long-enough-password');
+
+    $this->actingAs(organiserOf($event))
+        ->getJson(outstandingInvitesRoute($event))
+        ->assertJsonPath('data.0.sent_at', $sentAt);
 });
