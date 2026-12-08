@@ -50,11 +50,11 @@ export const PAIRING_FORMATS: readonly { value: PairingFormat; label: string; av
 
 /**
  * Whether Games in this format can be played between opposing sides. Mirrors
- * the API, which refuses a Round Robin that opposes Allegiances until #276,
- * and a Knockout for good: nothing could keep its later Games opposed.
+ * `PairingFormat::opposesAllegiances()`: a Knockout never can, since nothing
+ * could keep its later Games opposed.
  */
 export function canOpposeAllegiances(format: PairingFormat): boolean {
-    return format !== 'round_robin' && format !== 'knockout';
+    return format !== 'knockout';
 }
 
 /**
@@ -83,9 +83,7 @@ export function settingsClearedBy(
     const named = `a ${pairingFormatLabel(format).toLowerCase()}`;
 
     if (event.requires_allegiance && !canOpposeAllegiances(format)) {
-        cleared.push(format === 'knockout'
-            ? `Players will no longer pick a side: ${named} can't oppose allegiances.`
-            : `Players will no longer pick a side: ${named} can't oppose allegiances yet.`);
+        cleared.push(`Players will no longer pick a side: ${named} can't oppose allegiances.`);
     }
 
     const roundCount = event.round_count ?? null;

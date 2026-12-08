@@ -274,15 +274,16 @@ test('an event can be run as a round robin', function () {
     expect(Event::query()->sole()->pairing_format)->toBe(PairingFormat::RoundRobin);
 });
 
-test('a round robin cannot oppose allegiances yet', function () {
+test('a round robin can oppose allegiances', function () {
     $this->actingAs(User::factory()->create())
         ->postJson(route('events.store'), newEvent([
             'pairing_format' => 'round_robin',
             'settings' => ['round_count' => null, 'requires_opposed_allegiance' => true],
         ]))
-        ->assertJsonValidationErrors(['settings.requires_opposed_allegiance' => "A round robin can't oppose allegiances yet."]);
+        ->assertCreated()
+        ->assertJsonPath('data.requires_allegiance', true);
 
-    expect(Event::query()->count())->toBe(0);
+    expect(Event::query()->sole()->settings->requiresOpposedAllegiance)->toBeTrue();
 });
 
 test('an event can be run as a knockout, its round count left to the field', function () {

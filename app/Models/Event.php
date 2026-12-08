@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\EventSettings;
+use App\Enums\Allegiance;
 use App\Enums\Country;
 use App\Enums\EventOrganiserRole;
 use App\Enums\EventStatus;
@@ -14,6 +15,7 @@ use App\Exceptions\EventFieldIsFixed;
 use App\Exceptions\EventIsCancelled;
 use App\Exceptions\EventIsDraft;
 use App\Services\KnockoutBracket;
+use App\Services\OpposedRoundRobinSchedule;
 use App\Services\RoundRobinSchedule;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -630,9 +632,34 @@ class Event extends Model
             return $roundCount;
         }
 
+        if ($this->settings->requiresOpposedAllegiance) {
+            return $this->opposedRoundRobinLength();
+        }
+
         $fieldSize = $this->roundOneAttendeeIds()->count();
 
         return $fieldSize === 0 ? null : RoundRobinSchedule::lengthFor($fieldSize);
+    }
+
+    /**
+     * The larger side of the Round 1 field, which is how many Rounds every
+     * Loyalist takes to meet every Traitor; null before Round 1 exists.
+     */
+    private function opposedRoundRobinLength(): ?int
+    {
+        $sides = $this->attendees()
+            ->whereIn('id', $this->roundOneAttendeeIds())
+            ->toBase()
+            ->selectRaw('allegiance, count(*) as size')
+            ->groupBy('allegiance')
+            ->pluck('size', 'allegiance');
+
+        $length = OpposedRoundRobinSchedule::lengthFor(
+            (int) ($sides[Allegiance::Loyalist->value] ?? 0),
+            (int) ($sides[Allegiance::Traitor->value] ?? 0),
+        );
+
+        return $length === 0 ? null : $length;
     }
 
     private function knockoutRoundCount(): ?int

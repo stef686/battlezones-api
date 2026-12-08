@@ -817,15 +817,11 @@ describe('the pairing format on the format screen', () => {
         expect(clears).toContain('Players will no longer pick a side: a knockout can\'t oppose allegiances.');
         expect(clears).toContain('The 5 rounds set will be cleared: a knockout runs as many rounds as its field needs.');
 
-        await view.get('[data-testid="format-pairing-format-round_robin"]').setValue(true);
+        for (const keepsBoth of ['round_robin', 'random']) {
+            await view.get(`[data-testid="format-pairing-format-${keepsBoth}"]`).setValue(true);
 
-        const roundRobin = view.get('[data-testid="format-pairing-format-clears"]').text();
-        expect(roundRobin).toContain('Players will no longer pick a side: a round robin can\'t oppose allegiances yet.');
-        expect(roundRobin).not.toContain('rounds set');
-
-        await view.get('[data-testid="format-pairing-format-random"]').setValue(true);
-
-        expect(view.find('[data-testid="format-pairing-format-clears"]').exists()).toBe(false);
+            expect(view.find('[data-testid="format-pairing-format-clears"]').exists()).toBe(false);
+        }
     });
 
     it('shows the format read-only once a round has been paired, and says why', async () => {

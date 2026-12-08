@@ -45,12 +45,11 @@ enum PairingFormat: string
 
     /**
      * Whether Games in this format can be held between opposed Allegiances.
-     * A Round Robin cannot yet (#276); a Knockout never can, since nothing
-     * could keep its later Games opposed.
+     * A Knockout never can, since nothing could keep its later Games opposed.
      */
     public function opposesAllegiances(): bool
     {
-        return $this === self::Swiss || $this === self::Random;
+        return $this !== self::Knockout;
     }
 
     /**

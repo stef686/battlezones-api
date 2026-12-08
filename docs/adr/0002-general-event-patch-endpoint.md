@@ -84,7 +84,7 @@ a Round Robin's schedule or a Knockout's bracket is read from Round 1. Before it
 paired, so nothing is stranded.
 
 A format cannot hold every setting another can: a Knockout takes no round count and cannot oppose
-Allegiances, and a Round Robin cannot oppose them yet (#276). Creation refuses those combinations,
+Allegiances (a Round Robin could not oppose them either, until #276 built it). Creation refuses those combinations,
 but the PATCH does not edit settings, so refusing the switch would leave the Organiser stuck again.
 A change of format instead **clears the settings the new format cannot hold**
 (`EventSettings::fitFor()`, applied by the Event model on save so the admin panel does it too), and
