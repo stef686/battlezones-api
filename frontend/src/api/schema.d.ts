@@ -3342,7 +3342,7 @@ export interface operations {
                     settings?: {
                         /** @description How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and Random, and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. Refused for a knockout, which runs as many Rounds as its field needs. */
                         round_count?: number;
-                        /** @description Whether Players pick a side, and are paired against the other one. Refused for a knockout, and for a round_robin for now. */
+                        /** @description Whether Players pick a side, and are paired against the other one. Refused for a knockout. */
                         requires_opposed_allegiance?: boolean;
                     };
                     /** @description The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one. */
@@ -3565,7 +3565,7 @@ export interface operations {
                     attendee_size?: number;
                     /** @description The IANA timezone the venue keeps. Refused once the Event has a Schedule block. */
                     timezone?: string;
-                    /** @description How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: opposed Allegiances for a Round Robin or Knockout, the round count for a Knockout. */
+                    /** @description How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: for a Knockout, opposed Allegiances and the round count. */
                     pairing_format?: string;
                     slug?: string;
                     status?: string;

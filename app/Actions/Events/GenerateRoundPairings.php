@@ -16,6 +16,7 @@ use App\Models\Round;
 use App\Services\BlossomMatcher;
 use App\Services\HungarianMatcher;
 use App\Services\KnockoutBracket;
+use App\Services\OpposedRoundRobinSchedule;
 use App\Services\RoundRobinSchedule;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -273,11 +274,9 @@ class GenerateRoundPairings
             ? $event->attendees()->whereNull('dropped_at')->orderBy('id')->sharedLock()->get()
             : $this->roundOneField($event);
 
-        if ($field->count() < 2) {
-            throw CannotGeneratePairings::tooFewAttendees();
-        }
+        $this->guardField($event, $field);
 
-        $schedule = new RoundRobinSchedule($field->all());
+        $schedule = $this->scheduleFor($event, $field);
 
         // Without a round count the Event plays one pass. With one, it plays
         // that many Rounds, starting the schedule again past its end (#274);
@@ -402,6 +401,26 @@ class GenerateRoundPairings
         }
 
         return ['pairs' => $pairs, 'byes' => $byes];
+    }
+
+    /**
+     * The schedule a Round Robin's field yields: everyone against everyone,
+     * or, where the Event opposes Allegiances, every Loyalist against every
+     * Traitor and never their own side, the larger side taking the Byes.
+     *
+     * @param  Collection<int, EventAttendee>  $field  in id order
+     * @return RoundRobinSchedule<EventAttendee>|OpposedRoundRobinSchedule<EventAttendee>
+     */
+    private function scheduleFor(Event $event, Collection $field): RoundRobinSchedule|OpposedRoundRobinSchedule
+    {
+        if (! $event->settings->requiresOpposedAllegiance) {
+            return new RoundRobinSchedule($field->values()->all());
+        }
+
+        return new OpposedRoundRobinSchedule(
+            $field->where('allegiance', Allegiance::Loyalist)->values()->all(),
+            $field->where('allegiance', Allegiance::Traitor)->values()->all(),
+        );
     }
 
     /**

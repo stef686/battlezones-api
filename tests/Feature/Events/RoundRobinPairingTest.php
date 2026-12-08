@@ -4,6 +4,7 @@ use App\Actions\Events\DropAttendee;
 use App\Actions\Events\GenerateRoundPairings;
 use App\Actions\Events\StoreGameScores;
 use App\Actions\Events\UndropAttendee;
+use App\Enums\Allegiance;
 use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
 use App\Exceptions\CannotGeneratePairings;
@@ -389,4 +390,126 @@ test('meeting again in a later pass of the schedule is not flagged as a rematch'
 
     expect($games)->toHaveCount(2)
         ->and(array_column($games, 'is_rematch'))->toBe([false, false]);
+});
+
+/**
+ * A Round Robin opposing Allegiances: $loyalists against $traitors.
+ *
+ * @param  array<string, mixed>  $settings
+ * @return array{Event, list<int>, list<int>} the Event, then each side's ids
+ */
+function opposedRoundRobin(int $loyalists, int $traitors, array $settings = []): array
+{
+    $event = pairableEvent(['requires_opposed_allegiance' => true, ...$settings]);
+    $event->update(['pairing_format' => PairingFormat::RoundRobin]);
+
+    $side = fn (int $count, Allegiance $allegiance): array => EventAttendee::factory()
+        ->count($count)->for($event)->withMember()->create(['allegiance' => $allegiance])
+        ->pluck('id')->all();
+
+    return [$event, $side($loyalists, Allegiance::Loyalist), $side($traitors, Allegiance::Traitor)];
+}
+
+/**
+ * Every Game played across these Rounds, as "loyalist-traitor" ids, failing
+ * the test should any Game sit two Attendees of one Allegiance together.
+ *
+ * @param  list<Round>  $rounds
+ * @param  list<int>  $loyalists
+ * @return list<string>
+ */
+function opposedMeetings(array $rounds, array $loyalists): array
+{
+    return collect($rounds)
+        ->flatMap(fn (Round $round): array => pairingsOf($round))
+        ->filter(fn (array $pair): bool => count($pair) === 2)
+        ->map(function (array $pair) use ($loyalists): string {
+            $loyal = array_values(array_filter($pair, fn (int $id): bool => in_array($id, $loyalists, true)));
+
+            expect($loyal)->toHaveCount(1);
+
+            return $loyal[0].'-'.array_values(array_diff($pair, $loyal))[0];
+        })
+        ->values()
+        ->all();
+}
+
+test('an opposed round robin meets every loyalist with every traitor exactly once, never their own side', function () {
+    [$event, $loyalists, $traitors] = opposedRoundRobin(3, 3);
+
+    $rounds = playSchedule($event, 3);
+    $meetings = opposedMeetings($rounds, $loyalists);
+
+    expect($meetings)->toHaveCount(9)
+        ->and(array_unique($meetings))->toHaveCount(9)
+        ->and(collect($rounds)->flatMap(fn (Round $round): array => byesIn($round))->all())->toBe([])
+        ->and(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'Every Attendee has met every other');
+});
+
+test('an uneven opposed round robin runs as long as the larger side, its surplus on byes each round', function () {
+    [$event, $loyalists, $traitors] = opposedRoundRobin(5, 3);
+
+    $rounds = playSchedule($event, 5);
+    $meetings = opposedMeetings($rounds, $loyalists);
+    $byes = collect($rounds)->map(fn (Round $round): array => byesIn($round));
+
+    expect($meetings)->toHaveCount(15)
+        ->and(array_unique($meetings))->toHaveCount(15)
+        ->and(collect($rounds)->every(fn (Round $round): bool => $round->games()->where('is_bye', false)->count() === 3))->toBeTrue()
+        ->and($byes->every(fn (array $sittingOut): bool => count($sittingOut) === 2))->toBeTrue()
+        ->and($byes->flatten()->diff($loyalists)->all())->toBe([])
+        ->and($byes->flatten()->countBy()->values()->unique()->all())->toBe([2])
+        ->and(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'Every Attendee has met every other');
+});
+
+test('an opposed round robin says it runs as many rounds as its larger side', function () {
+    [$event] = opposedRoundRobin(5, 3);
+
+    expect($event->plannedRoundCount())->toBeNull();
+
+    generatePairings($event);
+
+    expect($event->refresh()->plannedRoundCount())->toBe(5);
+});
+
+test('an opposed round robin past its schedule meets the same opposed pairs again', function () {
+    [$event, $loyalists] = opposedRoundRobin(3, 2, ['round_count' => 4]);
+
+    $rounds = playSchedule($event, 4);
+
+    expect(pairingsOf($rounds[3]))->toBe(pairingsOf($rounds[0]))
+        ->and(byesIn($rounds[3]))->toBe(byesIn($rounds[0]));
+
+    opposedMeetings($rounds, $loyalists);
+});
+
+test('an opposed round robin refuses a field missing an allegiance, or all on one side', function (Closure $field, string $reason) {
+    $event = pairableEvent(['requires_opposed_allegiance' => true]);
+    $event->update(['pairing_format' => PairingFormat::RoundRobin]);
+    $field($event);
+
+    expect(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, $reason);
+})->with([
+    'an attendee without an allegiance' => [function (Event $event): void {
+        EventAttendee::factory()->count(2)->for($event)->withMember()->create(['allegiance' => Allegiance::Loyalist]);
+        EventAttendee::factory()->for($event)->withMember()->create(['allegiance' => Allegiance::Traitor]);
+        EventAttendee::factory()->for($event)->withMember()->create(['allegiance' => null]);
+    }, 'have no Allegiance'],
+    'one allegiance only' => [function (Event $event): void {
+        EventAttendee::factory()->count(4)->for($event)->withMember()->create(['allegiance' => Allegiance::Loyalist]);
+    }, 'shares one Allegiance'],
+]);
+
+test('a dropped attendee in an opposed round robin strands their scheduled opponent on a bye', function () {
+    [$event, $loyalists, $traitors] = opposedRoundRobin(2, 2);
+    playSchedule($event, 1);
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($traitors[0]));
+
+    $round = generatePairings($event);
+
+    expect(byesIn($round))->toHaveCount(1)
+        ->and($loyalists)->toContain(byesIn($round)[0])
+        ->and(collect(pairingsOf($round))->flatten())->not->toContain($traitors[0])
+        ->and(opposedMeetings([$round], $loyalists))->toHaveCount(1);
 });

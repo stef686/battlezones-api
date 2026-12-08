@@ -53,4 +53,16 @@ Games, Byes included — and writes only that Round's Games.
   is paired, so an un-Drop restores the Attendee's slots from the next Round paired, and pairing a
   Draft again picks up a Drop or un-Drop made since. Rounds already generated are not touched (#277
   extends this to Live Rounds without results).
-- Later slices extend the derivation rather than replace it: opposed Allegiances (#276).
+- **Opposed Allegiances extend the derivation rather than replace it (#276).** Where the Event
+  opposes Allegiances, no Game may sit two Attendees of one side together, so the circle method is
+  not used. `App\Services\OpposedRoundRobinSchedule` derives a cross-Allegiance schedule from the
+  Round 1 field's two sides, each in id order: the smaller side stays in place while the larger
+  rotates one seat a Round, so in Round k the smaller side's i-th Attendee meets the larger side's
+  ((i + k − 1) mod L)-th. Every Loyalist meets every Traitor exactly once in L Rounds, L being the
+  larger side's size; each Round has as many Games as the smaller side, and the rest of the larger
+  side sit out on Byes (5 Loyalists against 3 Traitors: 5 Rounds of 3 Games, each Loyalist with 2
+  Byes). Equal sides play without Byes. A badly unbalanced field means many Byes; that is the
+  Organiser's field to fix. A missing or one-sided Allegiance is refused, as in Swiss. Allegiance is
+  frozen once a Round is Live, so the sides cannot shift under the schedule. Still nothing is
+  stored, and repeating past the schedule and Drops work exactly as above: Round k plays slot
+  ((k − 1) mod L) + 1, and a Drop turns each scheduled Game it empties into a Bye for the opponent.

@@ -12,7 +12,7 @@ import { computed, useId } from 'vue';
 
 import TextField from '@/components/TextField.vue';
 import type { PairingFormat } from '@/api/events';
-import { canOpposeAllegiances, derivesRoundCount, pairingFormatLabel, PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
+import { canOpposeAllegiances, derivesRoundCount, PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
 
 withDefaults(defineProps<{
   errors?: FieldErrors;
@@ -43,13 +43,13 @@ function chooseFormat(format: PairingFormat): void {
 const allegianceAvailable = computed(() => canOpposeAllegiances(model.value.pairing_format));
 
 const allegianceHint = computed(() => {
-  if (allegianceAvailable.value) {
-    return 'Each game is played between opposing sides.';
+  if (!allegianceAvailable.value) {
+    return 'Not available for a knockout.';
   }
 
-  return model.value.pairing_format === 'knockout'
-    ? 'Not available for a knockout.'
-    : `Not available for a ${pairingFormatLabel(model.value.pairing_format).toLowerCase()} yet.`;
+  return model.value.pairing_format === 'round_robin'
+    ? 'Every player meets everyone on the other side once. The larger side takes the byes.'
+    : 'Each game is played between opposing sides.';
 });
 
 /**

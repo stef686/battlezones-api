@@ -1123,7 +1123,7 @@ describe('how the event is played', () => {
         });
     });
 
-    it('runs a round robin, with the rounds left empty to play everyone once and no sides picked', async () => {
+    it('runs a round robin with players picking sides, loyalists meeting traitors', async () => {
         const fetch = stubApi({
             '/api/game-systems': GAME_SYSTEMS,
             '/api/countries': COUNTRIES,
@@ -1137,8 +1137,9 @@ describe('how the event is played', () => {
         await view.get('[data-testid="event-pairing-format-round_robin"]').setValue(true);
 
         expect(view.text()).toContain('Leave empty to play everyone once. More rounds than that start again from the top.');
-        expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.disabled).toBe(true);
-        expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.checked).toBe(false);
+        expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.disabled).toBe(false);
+        expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.checked).toBe(true);
+        expect(view.text()).toContain('Every player meets everyone on the other side once. The larger side takes the byes.');
 
         await next(view);
 
@@ -1149,7 +1150,7 @@ describe('how the event is played', () => {
 
         expect(bodyOf(fetch, 'POST')).toMatchObject({
             pairing_format: 'round_robin',
-            settings: { round_count: null, requires_opposed_allegiance: false },
+            settings: { round_count: null, requires_opposed_allegiance: true },
         });
     });
 

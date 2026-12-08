@@ -367,6 +367,6 @@ test('a new pairing format lets go of the settings it cannot hold', function (st
         ->and($event->settings->roundCount)->toBe($roundCount);
 })->with([
     'a knockout holds neither' => ['knockout', false, null],
-    'a round robin keeps its round count, but cannot oppose allegiances yet' => ['round_robin', false, 5],
+    'a round robin keeps both' => ['round_robin', true, 5],
     'a random event keeps both' => ['random', true, 5],
 ]);

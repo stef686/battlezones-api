@@ -41,7 +41,7 @@ use Knuckles\Scribe\Attributes\BodyParam;
 #[BodyParam('max_attendees', 'integer', 'How many parties may enter. Null for no limit, and never fewer than have already entered.', required: false, example: 32)]
 #[BodyParam('colour', 'string', 'The Event Colour, as a lowercase #rrggbb hex. Null for the platform colour.', required: false, example: '#c2410c')]
 #[BodyParam('registration_mode', 'string', 'Who may enter from now on: `open` for anyone, `invite_only` for those holding an Invite. Never removes anyone already entered.', required: false, enum: RegistrationMode::class, example: 'invite_only')]
-#[BodyParam('pairing_format', 'string', 'How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: opposed Allegiances for a Round Robin or Knockout, the round count for a Knockout.', required: false, example: 'round_robin')]
+#[BodyParam('pairing_format', 'string', 'How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: for a Knockout, opposed Allegiances and the round count.', required: false, example: 'round_robin')]
 #[BodyParam('timezone', 'string', 'The IANA timezone the venue keeps. Refused once the Event has a Schedule block.', required: false, example: 'Europe/London')]
 #[BodyParam('game_system_id', 'integer', 'The Game System the Event is played under. Refused once anybody has entered.', required: false, example: 4)]
 #[BodyParam('attendee_size', 'integer', 'How many Players make up an Attendee: 1 for singles, up to 8. Refused once anybody has entered.', required: false, example: 2)]
