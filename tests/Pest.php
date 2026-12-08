@@ -100,6 +100,43 @@ function pairingsOf(Round $round): array
 }
 
 /**
+ * Pairing by chance can only be shown by pairing often: each test draws a
+ * Round this many times. Where a claim is that something can happen, the
+ * odds of never seeing it in this many draws are well under one in a billion.
+ */
+const RANDOM_DRAWS = 30;
+
+/**
+ * Pair the next Round, then pair it again $draws − 1 times, collecting what
+ * each draw gave.
+ *
+ * @template T
+ *
+ * @param  Closure(Round): T  $read
+ * @return list<T>
+ */
+function drawRepeatedly(Event $event, Closure $read, int $draws = RANDOM_DRAWS): array
+{
+    $round = generatePairings($event);
+    $seen = [$read($round)];
+
+    for ($draw = 1; $draw < $draws; $draw++) {
+        $seen[] = $read(app(GenerateRoundPairings::class)->regenerate($round));
+    }
+
+    return $seen;
+}
+
+/**
+ * @return list<int> the ids of the Attendees given a Bye in the Round
+ */
+function byeHoldersIn(Round $round): array
+{
+    return $round->games()->where('is_bye', true)->with('attendees')->get()
+        ->flatMap->attendees->pluck('id')->values()->all();
+}
+
+/**
  * An Event that ranks on Match Points, with Victory Points as the tiebreaker.
  *
  * @param  array<string, mixed>  $settings
