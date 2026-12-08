@@ -80,7 +80,7 @@ class GenerateRoundPairings
 
         $this->guardRoundCount($event, $roundNumber);
 
-        return $this->pairRoundRobin($event, $roundNumber, null);
+        return $this->pair($event, $roundNumber, awaitResults: false);
     }
 
     /**
@@ -106,7 +106,14 @@ class GenerateRoundPairings
 
             $round->games()->delete();
 
-            return $this->pair($event, $round->number, $round);
+            // A Round Robin's Round ahead of play, unpublished after Publish
+            // all, is paired again from the schedule, which waits on nothing.
+            return $this->pair(
+                $event,
+                $round->number,
+                $round,
+                awaitResults: $event->pairing_format !== PairingFormat::RoundRobin,
+            );
         });
     }
 
@@ -137,9 +144,9 @@ class GenerateRoundPairings
      * Bye by chance among those tied for lowest placed, so in Round 1 it is
      * not always the latest entry's.
      */
-    private function pair(Event $event, int $roundNumber, ?Round $existing = null): Round
+    private function pair(Event $event, int $roundNumber, ?Round $existing = null, bool $awaitResults = true): Round
     {
-        $this->guardTheRoundBefore($event, $roundNumber);
+        $this->guardTheRoundBefore($event, $roundNumber, $awaitResults);
 
         if ($event->pairing_format === PairingFormat::RoundRobin) {
             return $this->pairRoundRobin($event, $roundNumber, $existing);
@@ -453,7 +460,7 @@ class GenerateRoundPairings
      * A Draft Round trips the same guard: none of its Games have been played,
      * so pairing past it would strand a Round nobody has seen.
      */
-    private function guardTheRoundBefore(Event $event, int $roundNumber): void
+    private function guardTheRoundBefore(Event $event, int $roundNumber, bool $awaitResults = true): void
     {
         $latest = $event->rounds()->where('number', '<', $roundNumber)->orderByDesc('number')->first();
 
@@ -465,7 +472,7 @@ class GenerateRoundPairings
             throw CannotGeneratePairings::roundNotPublished($latest->number);
         }
 
-        if ($this->hasOutstandingResults($latest)) {
+        if ($awaitResults && $this->hasOutstandingResults($latest)) {
             throw CannotGeneratePairings::resultsOutstanding($latest->number);
         }
     }

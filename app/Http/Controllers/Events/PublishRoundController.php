@@ -60,7 +60,13 @@ class PublishRoundController extends Controller
             return $round;
         });
 
-        NotifyRoundIsLive::dispatch($round);
+        // A Round ahead of the one being played, as a Round Robin may have
+        // after Publish all, tells its Players when it becomes current.
+        $event->forgetCurrentRound();
+
+        if ($round->is($event->currentRound())) {
+            NotifyRoundIsLive::dispatch($round);
+        }
 
         $round->loadDetail();
 

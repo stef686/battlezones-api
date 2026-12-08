@@ -632,18 +632,14 @@ class Event extends Model
      * can be unfinished, so that is the one; a Round Robin may publish every
      * Round at once, and then the field is on the first it has not finished.
      * A Bye waits on nobody. A pointer on the Event could only disagree.
+     *
+     * One query, because the pulse polls it: Rounds still waiting first, the
+     * earliest of them, then the rest, the latest of them. Memoised per
+     * instance; `forgetCurrentRound()` reads it afresh after a write.
      */
-    public function forgetCurrentRound(): void
-    {
-        $this->currentRoundLoaded = false;
-        $this->currentRound = null;
-    }
-
     public function currentRound(): ?Round
     {
         if (! $this->currentRoundLoaded) {
-            // One query, which the pulse polls: Rounds still waiting first,
-            // the earliest of them, then the rest, the latest of them.
             $this->currentRound = $this->rounds()->live()
                 ->withExists(['games as is_waiting' => fn (Builder $games) => $games
                     ->where('is_bye', false)
@@ -655,6 +651,13 @@ class Event extends Model
         }
 
         return $this->currentRound;
+    }
+
+    /** Drop the memoised current Round, so the next ask reads it afresh. */
+    public function forgetCurrentRound(): void
+    {
+        $this->currentRoundLoaded = false;
+        $this->currentRound = null;
     }
 
     /**
