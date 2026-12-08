@@ -5,8 +5,8 @@
  * nudge to particular people on an Open one.
  *
  * Named by address, with a name for an account that does not exist yet. The
- * API refuses a Draft ("Publish the event first."), which is said here as it
- * is sent rather than guessed at from the Event's status.
+ * API refuses a Draft ("Publish the event first."): the form says so up
+ * front, and shows the refusal as sent if an address is tried anyway.
  */
 import { ref } from 'vue';
 
@@ -17,7 +17,11 @@ import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import TextField from '@/components/TextField.vue';
 
-const props = defineProps<{ eventSlug: string }>();
+const props = defineProps<{
+  eventSlug: string;
+  /** A Draft takes no Invites yet, which is said before anybody types an address. */
+  isDraft: boolean;
+}>();
 
 const client = useApiClient();
 
@@ -27,7 +31,11 @@ const name = ref('');
 const sending = ref(false);
 const failure = ref<FormFailure | null>(null);
 
-/** Who the last Invite went to, by the name given or else the address. */
+/**
+ * Who the last Invite went to, by the account's name or else the address: an
+ * address that already has an account keeps its owner's name, not the one
+ * typed here.
+ */
 const sentTo = ref<string | null>(null);
 
 function fieldErrors(field: string): string[] {
@@ -40,16 +48,17 @@ async function send(): Promise<void> {
   sentTo.value = null;
 
   try {
-    await inviteCaptain(client, props.eventSlug, { email: email.value, name: name.value });
+    const invite = await inviteCaptain(client, props.eventSlug, { email: email.value, name: name.value });
+
+    sentTo.value = invite.name ?? invite.email;
   } catch (caught) {
-    failure.value = formFailure(caught, 'The invite could not be sent.');
+    failure.value = formFailure(caught, 'The invite could not be sent.', ['email', 'name']);
 
     return;
   } finally {
     sending.value = false;
   }
 
-  sentTo.value = name.value.trim() || email.value;
   email.value = '';
   name.value = '';
 }
@@ -65,6 +74,13 @@ async function send(): Promise<void> {
     <h2 class="text-sm font-medium text-foreground">
       Invite a Captain
     </h2>
+
+    <p
+      v-if="isDraft"
+      class="text-sm text-muted-foreground-1"
+    >
+      Invites go out once the event is published.
+    </p>
 
     <TextField
       v-model="email"

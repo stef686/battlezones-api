@@ -567,6 +567,20 @@ export function amendMember(
 }
 
 /**
+ * An Invite as the API answers sending one. `name` is the account's: an
+ * address that already has an account keeps the name its owner gave, whatever
+ * the Organiser typed.
+ */
+export interface SentInvite {
+    id: number;
+    role: 'captain' | 'player';
+    email: string;
+    name: string | null;
+    is_claimed: boolean;
+    expires_at: string | null;
+}
+
+/**
  * Invite a Captain to enter the Event and register their party.
  *
  * Named by address, as a partner is: the API emails a fresh credential to an
@@ -576,11 +590,11 @@ export function inviteCaptain(
     client: ApiClient,
     slug: string,
     invitee: { email: string; name?: string | null },
-): Promise<unknown> {
-    return client.post(`${eventPath(slug)}/invites`, {
+): Promise<SentInvite> {
+    return client.post<{ data: SentInvite }>(`${eventPath(slug)}/invites`, {
         email: invitee.email,
         ...(invitee.name === undefined || invitee.name === null || invitee.name === '' ? {} : { name: invitee.name }),
-    });
+    }).then((response) => response.data);
 }
 
 /** A fresh invitation to the address already on file, for a partner who never answered. */

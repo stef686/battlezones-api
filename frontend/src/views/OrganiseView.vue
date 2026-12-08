@@ -197,10 +197,13 @@ async function scoreBye(pairing: Pairing): Promise<void> {
   }
 }
 
-/** Byes in the Round being played, which are what an Organiser has to score. */
 /** Settings, the format, Bye scores and Invites all write, so a Cancelled Event offers none of them. */
 const mayChange = computed(() => organiserMayChange(event.value));
 
+/** An Invite asks somebody to enter, so a finished Event has nothing to invite them to. */
+const mayInvite = computed(() => mayChange.value && event.value?.status !== 'completed');
+
+/** Byes in the Round being played, which are what an Organiser has to score. */
 const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : []).filter((game) => game.is_bye));
 </script>
 
@@ -326,10 +329,13 @@ const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : [
       </AppAlert>
 
       <!-- Below the running of the Round: inviting is done before an Event
-           and between Rounds, scoring a Bye while one is being played. -->
+           and between Rounds, scoring a Bye while one is being played. Keyed
+           by Event, so moving to another Event's hub starts it afresh. -->
       <InviteCaptainForm
-        v-if="mayChange"
+        v-if="mayInvite"
+        :key="props.eventSlug"
         :event-slug="props.eventSlug"
+        :is-draft="event.status === 'draft'"
       />
     </template>
   </main>
