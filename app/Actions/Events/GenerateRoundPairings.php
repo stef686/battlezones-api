@@ -152,14 +152,13 @@ class GenerateRoundPairings
 
     /**
      * Pair the field by chance, Standings playing no part in who meets whom.
-     * Byes still go by Standings: to the lowest placed without one.
+     * Byes still go by Standings: to the lowest placed without one, with ties
+     * broken by chance, so in Round 1 anyone may take it.
      *
      * @throws CannotGeneratePairings
      */
     private function pairRandom(Event $event, int $roundNumber, ?Round $existing): Round
     {
-        // Ties are broken by chance, so the Bye goes to any of those tied for
-        // lowest placed: in Round 1, anyone.
         $ranked = $this->rankAttendees($event, $this->rankingScoreTypes($event), $this->scoreTotals($event), tiesByChance: true);
 
         $this->guardField($event, $ranked);

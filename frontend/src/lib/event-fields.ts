@@ -36,9 +36,10 @@ export interface EventShape {
 
 /**
  * Every pairing format, in the order they are offered. `available` mirrors
- * `PairingFormat::isAvailable()` on the API, which refuses the rest: they are
- * shown as coming soon rather than hidden, so an Organiser looking for one
- * can see it is on its way.
+ * `PairingFormat::isAvailable()` on the API. Every format is built today; a
+ * format added later and not built yet would be refused there, and is shown
+ * here as coming soon rather than hidden, so an Organiser looking for it can
+ * see it is on its way.
  */
 export const PAIRING_FORMATS: readonly { value: PairingFormat; label: string; available: boolean }[] = [
     { value: 'swiss', label: 'Swiss', available: true },
