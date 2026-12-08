@@ -46,6 +46,9 @@ class SendEventInvite
                 'token' => $plainToken === null ? null : EventInvite::hashToken($plainToken),
                 'expires_at' => $this->expiryFor($event),
                 'revoked_at' => null,
+                // Set on every send, so a resend that changes nothing else
+                // is still recorded.
+                'sent_at' => now(),
             ],
         );
 
@@ -74,10 +77,14 @@ class SendEventInvite
 
     /**
      * Lifetime runs from the end of the Event, not the registration deadline,
-     * so a Captain who registers late still gets in on the day.
+     * so a Captain who registers late still gets in on the day. Sent once the
+     * Event has ended, it runs from the send instead, so the link it carries
+     * is not dead on arrival.
      */
     private function expiryFor(Event $event): Carbon
     {
-        return $event->ends_at->copy()->addDays(config('battlezones.invite_expiry_days_after_event'));
+        $from = $event->ends_at->isPast() ? now() : $event->ends_at->copy();
+
+        return $from->addDays(config('battlezones.invite_expiry_days_after_event'));
     }
 }

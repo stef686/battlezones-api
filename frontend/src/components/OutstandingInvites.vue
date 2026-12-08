@@ -7,6 +7,10 @@
  *
  * A Captain who has entered drops off the list: they are an Attendee now.
  * Nothing is drawn while nobody is waiting.
+ *
+ * A revoked Invite is shown like a live one on purpose. The Invite is the
+ * right to enter, and that outlives revocation; what is revoked is its link,
+ * which happens when its holder claims an account and logs in as themselves.
  */
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
