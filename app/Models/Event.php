@@ -441,6 +441,20 @@ class Event extends Model
     }
 
     /**
+     * Whether a Player allowed in could enter right now: the Event is
+     * Published or Active, entry has not closed, a place is free and no
+     * Round 1 has fixed the field. Who is allowed in — the Registration
+     * Mode, an Organiser's say — is `EventPolicy::register`'s question.
+     */
+    public function isTakingEntries(): bool
+    {
+        return in_array($this->status, [EventStatus::Published, EventStatus::Active], true)
+            && ! $this->registrationHasClosed()
+            && ! $this->isFull()
+            && ! $this->fieldIsFixed();
+    }
+
+    /**
      * Whether the field can no longer change: a Round Robin or a Knockout once
      * Round 1 is Live, because its schedule (ADR 0007) or bracket was derived
      * from the field that Round fixed. Organisers are no exception, unlike a

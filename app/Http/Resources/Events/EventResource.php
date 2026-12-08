@@ -54,8 +54,6 @@ class EventResource extends JsonResource
             // how many people to ask for.
             'attendee_size' => $this->attendee_size,
             'requires_allegiance' => $this->settings->requiresOpposedAllegiance,
-            // Who may enter: anyone, or only those holding an Invite. Sent to
-            // everyone, so the Event screen can say entry is by invitation.
             'registration_mode' => $this->registration_mode->value,
             'registration_closes_at' => $this->registration_closes_at?->toIso8601ZuluString(),
             // Present only where the caller counted, so the listing does not
@@ -92,6 +90,10 @@ class EventResource extends JsonResource
                 // count before Round 1 has fixed its field. Single Event only,
                 // as it can count.
                 'round_count' => $this->resource->plannedRoundCount(),
+                // Whether anyone allowed in could enter now, so the Event
+                // screen names an Invite as the reason only where it is the
+                // reason. Single Event only: the field check is a query.
+                'is_taking_entries' => $this->resource->isTakingEntries(),
             ] : []),
         ];
     }

@@ -95,6 +95,12 @@ export interface EventSummary {
      * Sent with a single Event read for its viewer, never on a listing.
      */
     round_count?: number | null;
+    /**
+     * Whether anyone allowed in could enter right now: Published or Active,
+     * entry not closed, a place free, the field not fixed by Round 1.
+     * Sent with a single Event read for its viewer, never on a listing.
+     */
+    is_taking_entries?: boolean;
     /** Who may enter from now on. Never changes who is already in. */
     registration_mode: RegistrationMode;
     registration_closes_at: string | null;
@@ -120,7 +126,7 @@ export interface EventSummary {
  * block and no documents: every row is the viewer's to run, and the row
  * leads to the hub, which reads the Event in full.
  */
-export type OrganisedEvent = Omit<EventSummary, 'viewer' | 'documents' | 'timezone_is_fixed' | 'round_count'>;
+export type OrganisedEvent = Omit<EventSummary, 'viewer' | 'documents' | 'timezone_is_fixed' | 'round_count' | 'is_taking_entries'>;
 
 export interface EventDocument {
     id: number;
