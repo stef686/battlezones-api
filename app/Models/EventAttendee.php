@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Allegiance;
+use App\Enums\PairingFormat;
 use App\Services\UploadStorage;
 use Database\Factories\EventAttendeeFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -169,6 +170,38 @@ class EventAttendee extends Model
     public function isDropped(): bool
     {
         return $this->dropped_at !== null;
+    }
+
+    /**
+     * The number of the Knockout Round this Attendee has a place in next: the
+     * one after their last Game, where they went through from it or it is
+     * still undecided. Null outside a Knockout, before they have played, and
+     * once they have been knocked out, when there is no place to hold.
+     */
+    public function nextKnockoutRoundNumber(): ?int
+    {
+        $event = $this->event;
+
+        if ($event->pairing_format !== PairingFormat::Knockout) {
+            return null;
+        }
+
+        $lastGame = $this->games()
+            ->select('games.*')
+            ->join('rounds', 'rounds.id', '=', 'games.round_id')
+            ->orderByDesc('rounds.number')
+            ->with(['round', 'attendees', 'scores'])
+            ->first();
+
+        if (! $lastGame instanceof Game) {
+            return null;
+        }
+
+        $goesThroughId = $lastGame->goesThroughId($event->scoreTypes()->get());
+
+        return $goesThroughId === null || $goesThroughId === $this->getKey()
+            ? $lastGame->round->number + 1
+            : null;
     }
 
     public function hasMember(User $user): bool

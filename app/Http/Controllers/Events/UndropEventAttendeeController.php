@@ -21,7 +21,7 @@ class UndropEventAttendeeController extends Controller
 {
     public function __construct(private UndropAttendee $undropAttendee) {}
 
-    #[Endpoint('Undrop a Team', 'Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422. In a Knockout, a Drop can be reversed only while the next Round is a Draft (pairing it again then puts the Attendee back); once that Round is Live it is refused with 422, unless the Attendee was knocked out in their last Game.')]
+    #[Endpoint('Undrop a Team', 'Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422. In a Knockout, a Drop can be reversed only while the next Round is a Draft, which is then paired again in the same request to put the Attendee back; once that Round is Live it is refused with 422, unless the Attendee was knocked out in their last Game. `undrop_pairs_draft_round` on the Attendee says beforehand whether an undrop will pair a Draft again.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('attendee_id', 'integer', 'The id of the attendee.', example: 1)]
     #[Response(status: 200, content: ['data' => [
@@ -33,6 +33,7 @@ class UndropEventAttendeeController extends Controller
         'has_been_paired' => true,
         'dropped_at' => null,
         'paired_in_draft_round' => false,
+        'undrop_pairs_draft_round' => false,
         'members' => [[
             'id' => 12,
             'name' => 'Ada Lovelace',
