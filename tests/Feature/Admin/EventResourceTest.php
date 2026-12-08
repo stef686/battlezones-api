@@ -3,6 +3,7 @@
 use App\Enums\CustomFieldType;
 use App\Enums\EventOrganiserRole;
 use App\Enums\EventStatus;
+use App\Enums\PairingFormat;
 use App\Enums\SortDirection;
 use App\Filament\Resources\Events\Pages\CreateEvent;
 use App\Filament\Resources\Events\Pages\EditEvent;
@@ -140,6 +141,33 @@ test('can edit an event', function () {
         'slug' => $newData->slug,
         'status' => EventStatus::Published->value,
     ]);
+});
+
+test('an admin changing the pairing format lets go of the settings the new format cannot hold', function () {
+    $event = Event::factory()
+        ->published()
+        ->settings(['requires_opposed_allegiance' => true, 'round_count' => 5])
+        ->create(['pairing_format' => PairingFormat::Swiss]);
+
+    Livewire::test(EditEvent::class, ['record' => $event->slug])
+        ->assertFormFieldEnabled('pairing_format')
+        ->fillForm(['pairing_format' => PairingFormat::Knockout->value])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $event->refresh();
+
+    expect($event->pairing_format)->toBe(PairingFormat::Knockout)
+        ->and($event->settings->requiresOpposedAllegiance)->toBeFalse()
+        ->and($event->settings->roundCount)->toBeNull();
+});
+
+test('an admin cannot change the pairing format once a round has been paired', function () {
+    $event = Event::factory()->active()->create(['pairing_format' => PairingFormat::Swiss]);
+    Round::factory()->for($event)->create(['number' => 1]);
+
+    Livewire::test(EditEvent::class, ['record' => $event->slug])
+        ->assertFormFieldDisabled('pairing_format');
 });
 
 test('cancelling an event in the admin panel goes through the cancel, so its players are told', function () {

@@ -389,8 +389,7 @@ const summary = computed((): { step: WizardStep; name: string; rows: SummaryRow[
       { label: 'Game system', value: system?.name ?? '' },
       { label: 'Team size', value: teamSizeLabel(Number(shape.attendee_size)) },
       { label: 'Places', value: shape.max_attendees === '' ? 'No limit' : shape.max_attendees },
-      // Permanent, as the slug is: PATCH refuses it (ADR 0002).
-      { label: 'Pairing', value: pairingFormatLabel(play.pairing_format), warning: 'Can\'t be changed later' },
+      { label: 'Pairing', value: pairingFormatLabel(play.pairing_format) },
       { label: 'Rounds', value: roundsSummary(play) },
       { label: 'Allegiance', value: play.requires_opposed_allegiance ? 'Players pick a side' : 'No' },
       { label: 'Scoring', value: scoreTypes.map((row) => row.name).join(', ') },

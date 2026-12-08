@@ -6,6 +6,7 @@ use App\Enums\Country;
 use App\Enums\EventStatus;
 use App\Enums\PairingFormat;
 use App\Models\Club;
+use App\Models\Event;
 use App\Models\GameSystem;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -36,7 +37,11 @@ class EventForm
                     ->required(),
                 Select::make('pairing_format')
                     ->options(PairingFormat::class)
-                    ->required(),
+                    ->required()
+                    ->disabled(fn (?Event $record): bool => $record?->hasRounds() === true)
+                    ->helperText(fn (?Event $record): string => $record?->hasRounds() === true
+                        ? "Pairing format can't change once a round has been paired."
+                        : 'Settings the new format cannot hold are cleared on save.'),
                 Select::make('game_system_id')
                     ->label('Game System')
                     ->options(fn () => GameSystem::pluck('name', 'id')->all())

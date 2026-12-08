@@ -216,6 +216,21 @@ class Event extends Model
     ];
 
     /**
+     * A change of pairing format lets go of the settings the new format
+     * cannot hold, on every path that saves one — the Organiser's PATCH and
+     * the admin panel alike — so no Event is left a Knockout with a round
+     * count or a Round Robin opposing Allegiances (ADR 0002 amendment).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Event $event): void {
+            if ($event->isDirty('pairing_format')) {
+                $event->settings = $event->settings->fitFor($event->pairing_format);
+            }
+        });
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

@@ -28,8 +28,6 @@ class UpdateEventController extends Controller
 
             if ($event->isDirty('pairing_format')) {
                 $this->ensureNoRoundUnderTheOldFormat($event);
-
-                $event->settings = $event->settings->fitFor($event->pairing_format);
             }
 
             $event->save();

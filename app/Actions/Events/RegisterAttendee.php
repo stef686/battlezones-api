@@ -23,6 +23,13 @@ class RegisterAttendee
     public function __construct(private readonly EnrolPlayer $enrolPlayer) {}
 
     /**
+     * The Event's row is locked before anything else, as pairing locks it
+     * before it inserts Round 1. Otherwise an entry holding the gap where
+     * Round 1 will go (`ensureFieldIsOpen()`) and waiting on the Event row for
+     * its foreign key could deadlock against a first pairing holding the Event
+     * row and waiting on that gap. It also serialises entries, so the place
+     * count below cannot be read by two of them at once.
+     *
      * @param  list<array{name?: string|null, email: string, faction_id?: int|null, army_list?: string|null}>  $players
      */
     public function handle(
@@ -35,6 +42,8 @@ class RegisterAttendee
         $event->ensureTakesEntries();
 
         return DB::transaction(function () use ($event, $players, $registeredBy, $name, $allegiance): EventAttendee {
+            Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
+
             // Read again here for the same reason as the place count: Round 1
             // may have gone Live since the policy let this request through.
             // It takes Round 1's row lock, so publishing waits for this entry

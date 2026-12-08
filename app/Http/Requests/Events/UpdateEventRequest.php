@@ -104,15 +104,15 @@ class UpdateEventRequest extends FormRequest
             // Every Schedule block is an absolute moment whose day is read
             // in this zone, so moving the zone under a schedule would move
             // blocks onto other days. Free until the first block exists.
+            'timezone' => $this->event()->hasSchedule()
+                ? ['prohibited']
+                : ['sometimes', 'required', 'string', 'timezone:all'],
+
             // Every Round already paired, a Draft too, was paired under the
             // old format. Free until the first one exists.
             'pairing_format' => $this->event()->hasRounds()
                 ? ['prohibited']
                 : ['sometimes', 'required', Rule::enum(PairingFormat::class)->only(PairingFormat::available())],
-
-            'timezone' => $this->event()->hasSchedule()
-                ? ['prohibited']
-                : ['sometimes', 'required', 'string', 'timezone:all'],
 
             // Refused loudly rather than quietly dropped, so a caller that
             // tries is told why instead of watching a change not happen.

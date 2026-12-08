@@ -3336,7 +3336,7 @@ export interface operations {
                     max_attendees?: number;
                     /** @description The Event Colour, as a lowercase #rrggbb hex. Left out or null for the platform colour. Editable later. */
                     colour?: string;
-                    /** @description How Rounds are paired. One of swiss, round_robin, knockout or random. It can never be changed. */
+                    /** @description How Rounds are paired. One of swiss, round_robin, knockout or random. It can be changed until the first Round is paired. */
                     pairing_format: string;
                     /** @description How the Event is played. Left out or null, it runs open-ended and Players need not pick a side. */
                     settings?: {
@@ -3563,10 +3563,10 @@ export interface operations {
                     game_system_id?: number;
                     /** @description How many Players make up an Attendee: 1 for singles, up to 8. Refused once anybody has entered. */
                     attendee_size?: number;
-                    /** @description How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: opposed Allegiances for a Round Robin or Knockout, the round count for a Knockout. */
-                    pairing_format?: string;
                     /** @description The IANA timezone the venue keeps. Refused once the Event has a Schedule block. */
                     timezone?: string;
+                    /** @description How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: opposed Allegiances for a Round Robin or Knockout, the round count for a Knockout. */
+                    pairing_format?: string;
                     slug?: string;
                     status?: string;
                 };
