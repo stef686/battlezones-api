@@ -241,13 +241,26 @@ test('the event is played the way the organiser chose: swiss, over the rounds th
         ->and($event->settings->requiresOpposedAllegiance)->toBeTrue();
 });
 
-test('a format that is not built yet is refused, rather than quietly paired as swiss', function (string $format) {
+test('a format that is not on offer is refused, rather than quietly paired as swiss', function () {
     $this->actingAs(User::factory()->create())
-        ->postJson(route('events.store'), newEvent(['pairing_format' => $format]))
+        ->postJson(route('events.store'), newEvent(['pairing_format' => 'chess']))
         ->assertJsonValidationErrors(['pairing_format' => 'pairing format that is available']);
 
     expect(Event::query()->count())->toBe(0);
-})->with(['random', 'chess']);
+});
+
+test('an event can be run as a random event, over the rounds the organiser sets, opposing allegiances', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent(['pairing_format' => 'random']))
+        ->assertCreated()
+        ->assertJsonPath('data.pairing_format', 'random');
+
+    $event = Event::query()->sole();
+
+    expect($event->pairing_format)->toBe(PairingFormat::Random)
+        ->and($event->settings->roundCount)->toBe(5)
+        ->and($event->settings->requiresOpposedAllegiance)->toBeTrue();
+});
 
 test('an event can be run as a round robin', function () {
     $this->actingAs(User::factory()->create())

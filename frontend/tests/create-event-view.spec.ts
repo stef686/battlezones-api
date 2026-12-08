@@ -1081,7 +1081,7 @@ describe('how the event is played', () => {
         await view.get('[data-testid="event-game-system"]').setValue('4');
     }
 
-    it('offers every pairing format, but only swiss, round robin and knockout can be chosen yet', async () => {
+    it('offers every pairing format, and any of them can be chosen', async () => {
         stubApi({ '/api/game-systems': GAME_SYSTEMS, '/api/countries': COUNTRIES });
 
         const view = mountView();
@@ -1091,14 +1091,36 @@ describe('how the event is played', () => {
         const formats = ['swiss', 'round_robin', 'knockout', 'random']
             .map((format) => view.get<HTMLInputElement>(`[data-testid="event-pairing-format-${format}"]`));
 
-        expect(formats.map((format) => format.element.disabled)).toEqual([false, false, false, true]);
+        expect(formats.map((format) => format.element.disabled)).toEqual([false, false, false, false]);
         expect(formats[0]?.element.checked).toBe(true);
+        expect(view.text()).not.toContain('Coming soon');
+    });
 
-        expect(view.get('[data-testid="event-pairing-format-random-option"]').text()).toContain('Coming soon');
+    it('runs a random event over the rounds the organiser sets, with players picking a side', async () => {
+        const fetch = stubApi({
+            '/api/game-systems': GAME_SYSTEMS,
+            '/api/countries': COUNTRIES,
+            'POST /api/events': { status: 201, body: createdBody() },
+        });
 
-        for (const format of ['swiss', 'round_robin', 'knockout']) {
-            expect(view.get(`[data-testid="event-pairing-format-${format}-option"]`).text()).not.toContain('Coming soon');
-        }
+        const view = mountView();
+        await flushPromises();
+        await toFormat(view);
+        await view.get('[data-testid="event-pairing-format-random"]').setValue(true);
+        await view.get('[data-testid="event-round-count"]').setValue('4');
+        await view.get('[data-testid="event-allegiance"]').setValue(true);
+
+        await next(view);
+
+        expect(view.get('[data-testid="create-summary-format"]').text()).toContain('Random');
+
+        await view.get('[data-testid="create-submit"]').trigger('click');
+        await flushPromises();
+
+        expect(bodyOf(fetch, 'POST')).toMatchObject({
+            pairing_format: 'random',
+            settings: { round_count: 4, requires_opposed_allegiance: true },
+        });
     });
 
     it('runs a round robin, with the rounds left empty to play everyone once and no sides picked', async () => {

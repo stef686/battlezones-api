@@ -4,6 +4,7 @@ paths:
   - app/Services/RoundRobinSchedule.php
   - app/Services/KnockoutBracket.php
   - app/Services/HungarianMatcher.php
+  - app/Services/BlossomMatcher.php
   - app/Actions/Events/SwapRoundPairings.php
 ---
 
@@ -28,6 +29,9 @@ The cost matrix is squared score-group distance plus a rematch penalty of `field
 
 ## Events that do not oppose Allegiances are paired by folding the ranked field
 Matching within one set is general graph matching (blossom), which is not implemented. `divide()` instead splits the ranked field top-half against bottom-half so the graph stays bipartite and the Hungarian solve remains exact. The fold is the classic Swiss arrangement, but it does restrict the solution space: two top-half Attendees can never meet, however cheap that pairing would be.
+
+## A Random Event is matched over the whole field, not across a fold
+`GenerateRoundPairings::pairRandom()` branches before Swiss's score groups and fold. It ranks the field only to give the Byes, with ties broken by chance rather than by id (`rankAttendees(tiesByChance: true)`), so the Bye goes to any of those tied for lowest placed without one: in Round 1, anyone. The rest are shuffled, then `BlossomMatcher` (Edmonds' blossom, maximum-cardinality) matches as many as it can over the graph of pairings that are not Rematches (and are opposed, where the Event requires it). Do not pair Random across a split of the field into halves, as Swiss does: any split forbids every pairing within a half, so a field whose only rematch-free Round crosses it would be given a Rematch, and several random splits only make that unlikely. Because the matching is maximum, no two Attendees it leaves over could have met afresh, so pairing them off with each other gives as few Rematches as the field allows, and a stuck field still gets a Round. Under opposed Allegiances each matched pair takes one of each side and the Byes have evened the sides, so as many Loyalists as Traitors are left over to pair. Chance comes only from the shuffles; the matcher itself is deterministic. Pair again draws afresh. Swaps, Drops, the results gate and `round_count` work as in Swiss.
 
 ## A swap exchanges the second Attendee of each Game
 `SwapRoundPairings` keeps each Game's first Attendee (pivot order) and exchanges the second. Under an opposed-allegiance Event that is what keeps both Games opposed; the alternative recombination pairs like against like. Do not add a free-form "put this team against that team" endpoint — it is a different feature with a different guard set. Swapping with a Bye moves the Bye instead, and the incoming bye Attendee must be on the majority Allegiance or the Round cannot be paired.

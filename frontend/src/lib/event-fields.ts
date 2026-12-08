@@ -44,7 +44,7 @@ export const PAIRING_FORMATS: readonly { value: PairingFormat; label: string; av
     { value: 'swiss', label: 'Swiss', available: true },
     { value: 'round_robin', label: 'Round Robin', available: true },
     { value: 'knockout', label: 'Knockout', available: true },
-    { value: 'random', label: 'Random', available: false },
+    { value: 'random', label: 'Random', available: true },
 ];
 
 /**
