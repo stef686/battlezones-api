@@ -13,9 +13,11 @@ use Illuminate\Support\Facades\DB;
  *
  * In a Knockout, the Game's winner went through to a Round that may already
  * be paired. Once one is, a correction that changes who went through, or
- * leaves the Game level, is refused, so the bracket never holds the wrong
- * Attendee (#283 lets a Draft next Round follow instead). One that keeps the
- * same winner, such as a typo in the Victory Points, is always accepted.
+ * leaves the Game level with nobody named, is refused, so the bracket never
+ * holds the wrong Attendee (#283 lets a Draft next Round follow instead). One
+ * that keeps the same Attendee going through, by the Result or by the
+ * Organiser's choice on a level Game, is always accepted. A correction that
+ * decides a level Game clears the choice: the Result now says who goes.
  */
 class CorrectGameResult
 {
@@ -35,11 +37,17 @@ class CorrectGameResult
                 && $event->rounds()->where('number', $nextRound)->exists();
 
             $scoreTypes = $event->scoreTypes()->get();
-            $wentThrough = $guardsTheBracket ? $game->winningAttendeeId($scoreTypes) : null;
+            $wentThrough = $game->goesThroughId($scoreTypes);
 
             $this->storeGameScores->execute($game, $scoresByAttendee);
 
-            if ($guardsTheBracket && $game->load('scores')->winningAttendeeId($scoreTypes) !== $wentThrough) {
+            // A choice exists only for a level Game: once the Result decides
+            // it, the Result is who goes through and the choice is cleared.
+            if ($game->load('scores')->winningAttendeeId($scoreTypes) !== null) {
+                $game->advancing_attendee_id = null;
+            }
+
+            if ($guardsTheBracket && $game->goesThroughId($scoreTypes) !== $wentThrough) {
                 throw CannotCorrectResult::changesWhoWentThrough($nextRound);
             }
 

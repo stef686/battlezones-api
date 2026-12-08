@@ -20,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $table_number
  * @property int|null $bracket_slot
  * @property bool $is_bye
+ * @property int|null $advancing_attendee_id
+ * @property int|null $advancing_attendee_id
  * @property int|null $submitted_by_user_id
  * @property Carbon|null $submitted_at
  * @property int|null $edited_by_user_id
@@ -27,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read GameAttendeePivot|null $pivot
+ * @property-read EventAttendee|null $advancingAttendee
  * @property-read Collection<int, EventAttendee> $attendees
  * @property-read int|null $attendees_count
  * @property-read User|null $editedBy
@@ -42,6 +45,8 @@ use Illuminate\Support\Carbon;
  * @method static Builder<static>|Game newModelQuery()
  * @method static Builder<static>|Game newQuery()
  * @method static Builder<static>|Game query()
+ * @method static Builder<static>|Game whereAdvancingAttendeeId($value)
+ * @method static Builder<static>|Game whereAdvancingAttendeeId($value)
  * @method static Builder<static>|Game whereBracketSlot($value)
  * @method static Builder<static>|Game whereCreatedAt($value)
  * @method static Builder<static>|Game whereEditedAt($value)
@@ -154,6 +159,14 @@ class Game extends Model
     }
 
     /**
+     * @return BelongsTo<EventAttendee, $this>
+     */
+    public function advancingAttendee(): BelongsTo
+    {
+        return $this->belongsTo(EventAttendee::class, 'advancing_attendee_id');
+    }
+
+    /**
      * @return HasMany<GameScore, $this>
      */
     public function scores(): HasMany
@@ -215,6 +228,29 @@ class Game extends Model
         }
 
         return null;
+    }
+
+    /**
+     * Who goes through from this Game in a Knockout: the winner the ranking
+     * order gives, or, where it leaves the Game level, the Attendee an
+     * Organiser named. Null while a level Game awaits that choice.
+     *
+     * @param  Collection<int, EventScoreType>  $scoreTypes
+     */
+    public function goesThroughId(Collection $scoreTypes): ?int
+    {
+        return $this->winningAttendeeId($scoreTypes) ?? $this->advancing_attendee_id;
+    }
+
+    /**
+     * Whether nothing in the Result says who goes through: a played Game
+     * level on every ranked Score Type, which only an Organiser can settle.
+     *
+     * @param  Collection<int, EventScoreType>  $scoreTypes
+     */
+    public function isLevel(Collection $scoreTypes): bool
+    {
+        return ! $this->is_bye && $this->hasResult() && $this->winningAttendeeId($scoreTypes) === null;
     }
 
     /** One Attendee's score under one Score Type, absent reading as zero. */

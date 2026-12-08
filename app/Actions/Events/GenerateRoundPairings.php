@@ -226,23 +226,24 @@ class GenerateRoundPairings
     }
 
     /**
-     * Who goes through from a Knockout Game, as the Game page reads its
-     * winner (`Game::winningAttendeeId()`): a Bye's holder, or the Attendee
-     * ahead on the first ranked Score Type that separates the two. Nobody,
+     * Who goes through from a Knockout Game, as the Game page reads it
+     * (`Game::goesThroughId()`): a Bye's holder, the Attendee ahead on the
+     * first ranked Score Type that separates the two, or, where none does,
+     * the one an Organiser named. Nobody,
      * where that Attendee has since dropped: the slot then passes a Bye on to
      * whoever was due to meet them, as a Round Robin's schedule does.
      *
      * @param  Collection<int, EventScoreType>  $rankingScoreTypes
      *
-     * @throws CannotGeneratePairings where nothing separates the two
+     * @throws CannotGeneratePairings where nothing separates the two and nobody is named
      */
     private function advancingFrom(Game $game, Collection $rankingScoreTypes): ?EventAttendee
     {
-        $winnerId = $game->winningAttendeeId($rankingScoreTypes);
+        $winnerId = $game->goesThroughId($rankingScoreTypes);
 
         if ($winnerId === null) {
             throw $rankingScoreTypes->isEmpty()
-                ? CannotGeneratePairings::nothingRanksAKnockoutGame()
+                ? CannotGeneratePairings::nothingRanksAKnockoutGame($game->table_number)
                 : CannotGeneratePairings::levelKnockoutGame($game->table_number);
         }
 

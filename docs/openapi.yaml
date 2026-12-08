@@ -5801,6 +5801,168 @@ paths:
         required: true
         schema:
           type: integer
+  '/api/events/{event_slug}/games/{game_id}/advancing':
+    put:
+      summary: 'Name who goes through from a level Knockout Game'
+      operationId: nameWhoGoesThroughFromALevelKnockoutGame
+      description: 'Any Organiser. Only on a Knockout Game with a Result that is level on every ranked Score Type, and only until the next Round is paired; the choice can change freely until then. The Result itself is untouched and still stands as a draw. The next Round cannot be paired until every level Game in the Round has someone named.'
+      parameters: []
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      table_number:
+                        type: integer
+                      is_bye:
+                        type: boolean
+                      round:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          number:
+                            type: integer
+                          name:
+                            type: string
+                          status:
+                            type: string
+                      score_types:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            slug:
+                              type: string
+                            name:
+                              type: string
+                            abbreviation:
+                              type: string
+                            is_primary:
+                              type: boolean
+                            is_derived:
+                              type: boolean
+                      result:
+                        type: object
+                        properties:
+                          submitted_at:
+                            type: string
+                          submitted_by:
+                            type: object
+                            properties:
+                              id:
+                                type: integer
+                              name:
+                                type: string
+                          edited_at:
+                            type: string
+                            nullable: true
+                          edited_by:
+                            type: string
+                            nullable: true
+                          is_flagged:
+                            type: boolean
+                          flag:
+                            type: string
+                            nullable: true
+                      advancing:
+                        type: object
+                        properties:
+                          attendee_id:
+                            type: integer
+                          needs_choice:
+                            type: boolean
+                          is_choice_open:
+                            type: boolean
+                      attendees:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: integer
+                            name:
+                              type: string
+                            is_winner:
+                              type: boolean
+                            members:
+                              type: array
+                              items:
+                                type: object
+                                properties:
+                                  id:
+                                    type: integer
+                                  name:
+                                    type: string
+                                  faction:
+                                    type: object
+                                    properties:
+                                      id: { type: integer }
+                                      name: { type: string }
+                                  army_list:
+                                    type: string
+                            scores:
+                              type: object
+                              properties:
+                                match-points:
+                                  type: integer
+                                victory-points:
+                                  type: integer
+        401:
+          description: 'The request carries no valid token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+        422:
+          description: 'Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round has been paired; or the Attendee is not one of the two in the Game.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+      tags:
+        - Events
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                attendee_id:
+                  type: integer
+                  description: 'The Attendee who goes through: one of the two in the Game.'
+              required:
+                - attendee_id
+    parameters:
+      -
+        in: path
+        name: event_slug
+        description: 'The slug of the event.'
+        required: true
+        schema:
+          type: string
+      -
+        in: path
+        name: game_id
+        description: 'The id of the game.'
+        required: true
+        schema:
+          type: integer
   '/api/events/{event_slug}/games/{game_id}/flag':
     post:
       summary: 'Flag a Game Result'

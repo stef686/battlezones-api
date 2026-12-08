@@ -2,11 +2,14 @@
 
 namespace App\Http\Resources\Events;
 
+use App\Enums\PairingFormat;
 use App\Http\Resources\Events\Concerns\SerialisesAttendeeMembers;
 use App\Http\Resources\Events\Concerns\SerialisesScoreTypes;
 use App\Models\EventAttendee;
+use App\Models\EventScoreType;
 use App\Models\Game;
 use App\Models\GameScore;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -88,6 +91,7 @@ class GameDetailResource extends JsonResource
                     ],
                 ),
             ],
+            'advancing' => $this->advancing($scoreTypes),
             'attendees' => $this->attendees->map(fn (EventAttendee $attendee): array => [
                 'id' => $attendee->id,
                 'name' => $attendee->displayName(),
@@ -99,6 +103,34 @@ class GameDetailResource extends JsonResource
                 'members' => $this->serialiseMembers($attendee, withArmyList: true),
                 'scores' => $scoresByAttendee->get($attendee->id, collect())->toArray(),
             ])->all(),
+        ];
+    }
+
+    /**
+     * Who goes through from a Knockout Game, null in any other format.
+     *
+     * `needs_choice` marks a played Game level on every ranked Score Type,
+     * which an Organiser settles by naming `attendee_id`; until they do it is
+     * null and the next Round waits. `is_choice_open` says the choice can
+     * still be made or changed, which stops once the next Round is paired.
+     *
+     * @param  Collection<int, EventScoreType>  $scoreTypes
+     * @return array{attendee_id: int|null, needs_choice: bool, is_choice_open: bool}|null
+     */
+    private function advancing(Collection $scoreTypes): ?array
+    {
+        $event = $this->round->event;
+
+        if ($event->pairing_format !== PairingFormat::Knockout) {
+            return null;
+        }
+
+        $needsChoice = $this->isLevel($scoreTypes);
+
+        return [
+            'attendee_id' => $this->goesThroughId($scoreTypes),
+            'needs_choice' => $needsChoice,
+            'is_choice_open' => $needsChoice && ! $event->rounds()->where('number', $this->round->number + 1)->exists(),
         ];
     }
 }

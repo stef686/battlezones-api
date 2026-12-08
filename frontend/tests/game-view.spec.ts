@@ -120,9 +120,14 @@ const GAME = {
 const NOT_FOUND = { status: 404, body: { message: 'Not Found.' } };
 
 function stubApi(routes: Record<string, { status: number; body?: unknown }>) {
-    const fetch = vi.fn((url: string) => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
         const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
-        const match = Object.entries(routes).find(([pattern]) => path.endsWith(pattern));
+        const method = init?.method ?? 'GET';
+        const match = Object.entries(routes).find(([pattern]) => {
+            const [patternMethod, patternPath] = pattern.includes(' ') ? pattern.split(' ') : ['GET', pattern];
+
+            return patternMethod === method && path.endsWith(patternPath!);
+        });
         const { status, body } = match?.[1] ?? NOT_FOUND;
 
         return Promise.resolve({
@@ -424,5 +429,99 @@ describe('entering a result from the game', () => {
         const view = await mountGame();
 
         expect(view.find('[data-testid="enter-result"]').exists()).toBe(false);
+    });
+});
+
+describe('a level knockout game', () => {
+    function eventFor(organiser: boolean, status = 'active') {
+        return {
+            data: {
+                ...EVENT.data,
+                status,
+                viewer: organiser
+                    ? {
+                        is_organiser: true,
+                        is_lead_organiser: false,
+                        is_attendee: false,
+                        attendee_id: null,
+                        permissions: { organise: true, register: false, manage_organisers: false },
+                    }
+                    : null,
+            },
+        };
+    }
+
+    function levelGame(advancing: { attendee_id: number | null; needs_choice: boolean; is_choice_open: boolean }) {
+        return {
+            data: {
+                ...GAME.data,
+                attendees: GAME.data.attendees.map((attendee) => ({ ...attendee, is_winner: false })),
+                advancing,
+            },
+        };
+    }
+
+    const AWAITING = { attendee_id: null, needs_choice: true, is_choice_open: true };
+
+    it('tells everyone it is level and waiting on the organisers', async () => {
+        stubEverything({ [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: levelGame(AWAITING) } });
+
+        const view = await mountGame();
+
+        expect(view.get('[data-testid="game-advancing"]').text()).toContain('Level. The organisers will name who goes through.');
+        expect(view.find('[data-testid="advance-9"]').exists()).toBe(false);
+    });
+
+    it('lets an organiser name who goes through, and then says who did', async () => {
+        const fetch = stubEverything({
+            [`PUT /api/events/${EVENT_SLUG}/games/18/advancing`]: { status: 200, body: levelGame({ ...AWAITING, attendee_id: 10 }) },
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: levelGame(AWAITING) },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventFor(true) },
+        });
+
+        const view = await mountGame();
+        await view.get('[data-testid="advance-10"]').trigger('click');
+        await flushPromises();
+
+        const put = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/games/18/advancing') && init?.method === 'PUT');
+        expect(JSON.parse(String(put?.[1]?.body))).toEqual({ attendee_id: 10 });
+        expect(view.get('[data-testid="game-advancing"]').text()).toContain('The Warmaster\'s Own goes through');
+    });
+
+    it('tells everyone who was named once the choice is made', async () => {
+        stubEverything({ [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: levelGame({ ...AWAITING, attendee_id: 9 }) } });
+
+        const view = await mountGame();
+
+        expect(view.get('[data-testid="game-advancing"]').text()).toContain('Sons of Terra goes through');
+        expect(view.find('[data-testid="advance-10"]').exists()).toBe(false);
+    });
+
+    it('offers no choice once the next round is paired, or the event was cancelled', async () => {
+        for (const [advancing, status] of [
+            [{ attendee_id: 9, needs_choice: true, is_choice_open: false }, 'active'],
+            [AWAITING, 'cancelled'],
+        ] as const) {
+            stubEverything({
+                [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: levelGame(advancing) },
+                [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventFor(true, status) },
+            });
+            queryClient.clear();
+
+            const view = await mountGame();
+
+            expect(view.find('[data-testid="advance-9"]').exists()).toBe(false);
+            view.unmount();
+        }
+    });
+
+    it('says nothing about going through on a game its result decides', async () => {
+        stubEverything({
+            [`/api/events/${EVENT_SLUG}/games/18`]: { status: 200, body: { data: { ...GAME.data, advancing: { attendee_id: 9, needs_choice: false, is_choice_open: false } } } },
+        });
+
+        const view = await mountGame();
+
+        expect(view.find('[data-testid="game-advancing"]').exists()).toBe(false);
     });
 });

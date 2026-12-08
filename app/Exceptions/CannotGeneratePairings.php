@@ -45,15 +45,16 @@ class CannotGeneratePairings extends RuntimeException
      */
     public static function levelKnockoutGame(?int $tableNumber): self
     {
-        return new self("The game on table {$tableNumber} is level on every ranked score, so nobody can go through from it yet.");
+        return new self("The game on table {$tableNumber} is level on every ranked score. An organiser has to name who goes through from it.");
     }
 
     /**
-     * With no ranked Score Type, nothing can say who won any Game.
+     * With no ranked Score Type every Game is level, so an Organiser names
+     * every winner: allowed, and this says which is still waiting.
      */
-    public static function nothingRanksAKnockoutGame(): self
+    public static function nothingRanksAKnockoutGame(?int $tableNumber): self
     {
-        return new self('No score type ranks this event, so nothing says who went through. Rank one under Format first.');
+        return new self("No score type ranks this event, so an organiser names who goes through from each game. Table {$tableNumber} is still waiting.");
     }
 
     public static function tooFewAttendees(): self
