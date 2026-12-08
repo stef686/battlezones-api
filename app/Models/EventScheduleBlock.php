@@ -126,7 +126,9 @@ class EventScheduleBlock extends Model
 
     /**
      * A Draft is nowhere yet; the current Round is live; anything the field has
-     * moved past is finished, as is every Round of an Event that is over.
+     * moved past is finished, as is every Round of an Event that is over. A
+     * Round Robin may publish every Round at once, so a Live Round ahead of
+     * the current one is nowhere yet either.
      */
     private function roundState(): ?ScheduleTargetState
     {
@@ -140,9 +142,13 @@ class EventScheduleBlock extends Model
             return ScheduleTargetState::Finished;
         }
 
-        return $round->is($this->event->currentRound())
-            ? ScheduleTargetState::Live
-            : ScheduleTargetState::Finished;
+        $current = $this->event->currentRound();
+
+        return match (true) {
+            $current === null || $round->number > $current->number => null,
+            $round->is($current) => ScheduleTargetState::Live,
+            default => ScheduleTargetState::Finished,
+        };
     }
 
     /** A Poll that has never been opened is nowhere; a closed one is finished. */

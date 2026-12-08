@@ -5,6 +5,13 @@ export interface RoundSummary {
     number: number;
     name: string | null;
     status: string;
+    /**
+     * Whether this is the Round being played: the earliest Live Round still
+     * waiting on results, or the last Live Round once every one is done. A
+     * Round Robin may publish every Round at once, so the latest Live Round
+     * is not always it.
+     */
+    is_current: boolean;
 }
 
 /**
@@ -107,8 +114,9 @@ export function fetchRounds(client: ApiClient, slug: string): Promise<RoundSumma
 }
 
 /**
- * The Round a reader arriving at the Rounds tab wants: the last one that has
- * been published.
+ * The Round a reader arriving at the Rounds tab wants: the one being played,
+ * which the API names. A Round Robin may publish every Round at once, so it
+ * is not always the last one published.
  *
  * Drafts are skipped rather than led with. Only an Organiser is ever sent one,
  * and landing them on pairings nobody else can see yet — while the Round being
@@ -118,9 +126,8 @@ export function fetchRounds(client: ApiClient, slug: string): Promise<RoundSumma
  */
 export function latestPlayable(rounds: RoundSummary[]): RoundSummary | null {
     const ordered = byNumber(rounds);
-    const published = ordered.filter((round) => round.status !== 'draft');
 
-    return published.at(-1) ?? ordered.at(-1) ?? null;
+    return ordered.find((round) => round.is_current) ?? ordered.at(-1) ?? null;
 }
 
 /** Rounds in the order they are played, whatever order they arrived in. */
@@ -220,7 +227,20 @@ export function regenerateRound(client: ApiClient, slug: string, roundId: number
         .then((response) => response.data);
 }
 
-/** Refused once any result is in: by then the Round has been played on. */
+/**
+ * Publish every Round of a Round Robin at once: the latest if it is a Draft,
+ * and every Round left in the schedule. Refused for any other format, before
+ * Round 1 is paired, and once every Round is published.
+ */
+export function publishAllRounds(client: ApiClient, slug: string): Promise<RoundSummary[]> {
+    return client.post<{ data: RoundSummary[] }>(`${eventPath(slug)}/rounds/publish-all`)
+        .then((response) => response.data);
+}
+
+/**
+ * Refused once any result is in: by then the Round has been played on. On a
+ * Round Robin, refused too while a later Round is Live: the latest goes first.
+ */
 export function unpublishRound(client: ApiClient, slug: string, roundId: number): Promise<RoundDetail> {
     return client.delete<{ data: RoundDetail }>(`${eventPath(slug)}/rounds/${roundId}/publish`)
         .then((response) => response.data);

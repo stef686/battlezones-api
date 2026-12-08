@@ -12,6 +12,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class RoundResource extends JsonResource
 {
     /**
+     * `is_current` reads the Round's Event, which works out its current Round
+     * once per instance: a caller listing several Rounds sets the one Event
+     * on each, so the answer is found once, not once per Round.
+     *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
@@ -21,6 +25,7 @@ class RoundResource extends JsonResource
             'number' => $this->number,
             'name' => $this->name,
             'status' => $this->status->value,
+            'is_current' => $this->resource->is($this->event->currentRound()),
         ];
     }
 }

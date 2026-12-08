@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Events;
 
+use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
+use App\Exceptions\CannotUnpublishRound;
 use App\Exceptions\RoundHasResults;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Events\RoundDetailResource;
@@ -19,7 +21,7 @@ use Knuckles\Scribe\Attributes\UrlParam;
 #[Authenticated]
 class UnpublishRoundController extends Controller
 {
-    #[Endpoint('Unpublish a Round', 'Organisers only. Returns a Round to Draft so a broken pairing can be fixed out of sight. Rejected once any result exists.')]
+    #[Endpoint('Unpublish a Round', 'Organisers only. Returns a Round to Draft so a broken pairing can be fixed out of sight. Rejected once any result exists, and on a Round Robin while a later Round is Live: unpublish the latest first.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('round_id', 'integer', 'The id of the round.', example: 1)]
     #[Response(['data' => [
@@ -45,6 +47,14 @@ class UnpublishRoundController extends Controller
     public function __invoke(Event $event, Round $round): RoundDetailResource
     {
         Gate::authorize('organise', $event);
+
+        if ($event->pairing_format === PairingFormat::RoundRobin) {
+            $latestLive = (int) $event->rounds()->live()->max('number');
+
+            if ($latestLive > $round->number) {
+                throw CannotUnpublishRound::laterRoundLive($round->number, $latestLive);
+            }
+        }
 
         if ($round->hasResults()) {
             throw RoundHasResults::cannotBeUnpublished($round->number);

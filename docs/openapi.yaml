@@ -2317,6 +2317,8 @@ paths:
                           nullable: true
                         status:
                           type: string
+                        is_current:
+                          type: boolean
       tags:
         - Events
       security: []
@@ -2801,7 +2803,7 @@ paths:
                             type: integer
                           number:
                             type: integer
-                        description: 'The highest-numbered Live Round, or null before any Round is published.'
+                        description: 'The Round being played: the earliest Live Round still waiting on results, or the last Live Round once every one is done. Null before any Round is published.'
                         nullable: true
                       rounds:
                         type: string
@@ -6527,6 +6529,54 @@ paths:
         required: true
         schema:
           type: string
+  '/api/events/{event_slug}/rounds/publish-all':
+    post:
+      summary: 'Publish all Rounds'
+      operationId: publishAllRounds
+      description: "Organisers only, and Round Robin only. Publishes the latest Round if it is a Draft, then pairs and publishes every Round left in the schedule, without waiting on results. Round 1 must be paired first. Only the current Round's Players are notified now; each later Round's Players are notified when it becomes current. Refused (422) for any other format, before Round 1 is paired, once every Round is published, and where publishing the latest Round alone would be."
+      parameters: []
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        number:
+                          type: integer
+                        name:
+                          type: string
+                        status:
+                          type: string
+                        is_current:
+                          type: boolean
+        401:
+          description: 'The request carries no valid token.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+      tags:
+        - Events
+    parameters:
+      -
+        in: path
+        name: event_slug
+        description: 'The slug of the event.'
+        required: true
+        schema:
+          type: string
   '/api/events/{event_slug}/rounds/{round_id}/publish':
     post:
       summary: 'Publish a Round'
@@ -6608,7 +6658,7 @@ paths:
     delete:
       summary: 'Unpublish a Round'
       operationId: unpublishARound
-      description: 'Organisers only. Returns a Round to Draft so a broken pairing can be fixed out of sight. Rejected once any result exists.'
+      description: 'Organisers only. Returns a Round to Draft so a broken pairing can be fixed out of sight. Rejected once any result exists, and on a Round Robin while a later Round is Live: unpublish the latest first.'
       parameters: []
       responses:
         200:

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Events;
 
+use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\Round;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +12,9 @@ use Illuminate\Validation\ValidationException;
  * Reverse a Drop: a mistaken one, or a Player back after lunch.
  *
  * Pairing includes the Attendee again from the next Round generated. Nothing
- * is backfilled for Rounds it sat out — it simply was not in them.
+ * is backfilled for Rounds it sat out — it simply was not in them. A Round
+ * Robin's Rounds published ahead get its scheduled Games back where nobody
+ * has scored the Bye they became (`FollowDropThroughLiveRounds`).
  *
  * A Knockout is the exception: a Dropped Attendee's place in the next Round
  * goes to the opponent it strands, as a Bye. While that Round is a Draft,
@@ -22,10 +25,14 @@ use Illuminate\Validation\ValidationException;
  */
 class UndropAttendee
 {
-    public function __construct(private readonly GenerateRoundPairings $generateRoundPairings) {}
+    public function __construct(
+        private readonly GenerateRoundPairings $generateRoundPairings,
+        private readonly FollowDropThroughLiveRounds $followDropThroughLiveRounds,
+    ) {}
 
     /**
-     * The Attendee's row is locked first, so whether it is Dropped is
+     * The Event's row is locked first, as everything that locks both takes
+     * them. The Attendee's row next, so whether it is Dropped is
      * answered before anything else is read or locked. The Knockout Round
      * holding its place is then read under the row lock publishing takes, so
      * a reversal and a publish serialise: the Round is either still a Draft
@@ -36,6 +43,8 @@ class UndropAttendee
     public function execute(EventAttendee $attendee): void
     {
         DB::transaction(function () use ($attendee): void {
+            Event::query()->whereKey($attendee->event_id)->lockForUpdate()->first();
+
             $current = EventAttendee::query()->whereKey($attendee->getKey())->lockForUpdate()->firstOrFail();
 
             if (! $current->isDropped()) {
@@ -57,6 +66,8 @@ class UndropAttendee
             if ($placeHeldIn instanceof Round) {
                 $this->generateRoundPairings->regenerate($placeHeldIn);
             }
+
+            $this->followDropThroughLiveRounds->undropped($current);
         });
 
         $attendee->refresh();

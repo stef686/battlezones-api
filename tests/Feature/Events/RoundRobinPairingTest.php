@@ -2,7 +2,6 @@
 
 use App\Actions\Events\DropAttendee;
 use App\Actions\Events\GenerateRoundPairings;
-use App\Actions\Events\StoreGameScores;
 use App\Actions\Events\UndropAttendee;
 use App\Enums\Allegiance;
 use App\Enums\PairingFormat;
@@ -13,56 +12,6 @@ use App\Models\EventAttendee;
 use App\Models\Game;
 use App\Models\Round;
 use App\Services\RoundRobinSchedule;
-
-/**
- * A Round Robin Event ranked on Match Points, then Victory Points.
- *
- * @param  array<string, mixed>  $settings
- */
-function roundRobinEvent(int $fieldSize, array $settings = []): Event
-{
-    $event = pairableEvent($settings);
-    $event->update(['pairing_format' => PairingFormat::RoundRobin]);
-
-    EventAttendee::factory()->count($fieldSize)->for($event)->withMember()->create();
-
-    return $event;
-}
-
-/**
- * Publish a Round and draw every Game in it, so the next can be paired.
- */
-function playOut(Round $round): void
-{
-    $round->update(['status' => RoundStatus::Live]);
-    $victoryPoints = $round->event->scoreTypes()->where('slug', 'victory-points')->sole();
-
-    $round->games()->where('is_bye', false)->with('attendees')->get()
-        ->each(fn (Game $game) => app(StoreGameScores::class)->execute(
-            $game,
-            $game->attendees->mapWithKeys(fn (EventAttendee $attendee): array => [
-                $attendee->id => [$victoryPoints->id => 15],
-            ])->all(),
-        ));
-}
-
-/**
- * Pair and play every Round of the schedule, returning each Round's Games.
- *
- * @return list<Round>
- */
-function playSchedule(Event $event, int $rounds): array
-{
-    $played = [];
-
-    for ($number = 1; $number <= $rounds; $number++) {
-        $round = generatePairings($event);
-        playOut($round);
-        $played[] = $round;
-    }
-
-    return $played;
-}
 
 test('in an even field every attendee meets every other exactly once', function () {
     $event = roundRobinEvent(6);
@@ -246,29 +195,6 @@ test('a swiss event says the round count it was given', function () {
  *
  * @return list<array{int, int}>
  */
-function scheduledPairs(Event $event, int $number): array
-{
-    $schedule = new RoundRobinSchedule($event->attendees()->orderBy('id')->pluck('id')->all());
-
-    return array_map(function (array $pair): array {
-        sort($pair);
-
-        return $pair;
-    }, $schedule->round($number)['pairs']);
-}
-
-/**
- * The Attendee ids given a Bye in this Round.
- *
- * @return list<int>
- */
-function byesIn(Round $round): array
-{
-    return $round->games()->where('is_bye', true)->with('attendees')->get()
-        ->map(fn (Game $game): int => $game->attendees->sole()->id)
-        ->sort()->values()->all();
-}
-
 test('a dropped attendee\'s scheduled opponent gets a bye, its match points awarded', function () {
     $event = roundRobinEvent(4);
     playSchedule($event, 1);

@@ -17,7 +17,7 @@ class RoundLiveNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(public Game $game) {}
+    public function __construct(public Game $game, public bool $everyRoundPublished = false) {}
 
     /**
      * @return array<int, string>
@@ -38,6 +38,7 @@ class RoundLiveNotification extends Notification implements ShouldQueue
             'event_id' => $this->game->round->event_id,
             'round_id' => $this->game->round_id,
             'game_id' => $this->game->id,
+            'every_round_published' => $this->everyRoundPublished,
         ];
     }
 
@@ -45,7 +46,9 @@ class RoundLiveNotification extends Notification implements ShouldQueue
     {
         return (new MailMessage())
             ->subject('Your next game is up')
-            ->line('The next round has been published. Your pairing and table are ready.')
+            ->line($this->everyRoundPublished
+                ? 'Every round has been published, so you can see all your games ahead. Your pairing and table for this round are ready.'
+                : 'The next round has been published. Your pairing and table are ready.')
             ->salutation('The Battlezones Team');
     }
 }

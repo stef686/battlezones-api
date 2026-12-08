@@ -8,8 +8,10 @@ use App\Exceptions\ResultAlreadySubmitted;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Events\SubmitGameResultRequest;
 use App\Http\Resources\Events\GameDetailResource;
+use App\Jobs\NotifyRoundIsLive;
 use App\Models\Event;
 use App\Models\Game;
+use App\Models\Round;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -80,16 +82,23 @@ class StoreGameResultController extends Controller
         $submitter = $request->user();
 
         try {
-            DB::transaction(function () use ($request, $event, $game, $submitter): void {
+            $becameCurrent = DB::transaction(function () use ($request, $event, $game, $submitter): ?Round {
                 // The lock replacing the Score Types takes: whichever goes
                 // first, the other sees what it wrote. Here, that means the
                 // Result is checked again against the columns as they stand.
+                // It also means two last Results of a Round land one after the
+                // other, so only one of them sees the Round finish.
                 Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
                 $request->ensureStillWhole();
+
+                $event->forgetCurrentRound();
+                $before = $event->currentRound();
 
                 $this->claimSubmission($game, $submitter);
 
                 $this->storeGameScores->execute($game, $request->scoresByAttendeeId());
+
+                return $this->roundBecomingCurrent($event, $before);
             });
         } catch (ResultAlreadySubmitted $conflict) {
             // Answered with the Game as it stands, in the shape a successful
@@ -99,6 +108,10 @@ class StoreGameResultController extends Controller
         }
 
         ResultSubmitted::dispatch($game->refresh(), $submitter);
+
+        if ($becameCurrent instanceof Round) {
+            NotifyRoundIsLive::dispatch($becameCurrent);
+        }
 
         return $this->gameResponse($game, 200);
     }
@@ -138,5 +151,24 @@ class StoreGameResultController extends Controller
         if ($claimed === 0) {
             throw new ResultAlreadySubmitted($game->fresh());
         }
+    }
+
+    /**
+     * The Round this Result made current, if any. A Round Robin may publish
+     * every Round at once, so a later Round is Live before anyone can play
+     * it; its Players are told their game is up when the Round before
+     * finishes, not when it was published. A Round already done when it
+     * becomes current, played ahead, has nobody left to tell.
+     */
+    private function roundBecomingCurrent(Event $event, ?Round $before): ?Round
+    {
+        $event->forgetCurrentRound();
+        $after = $event->currentRound();
+
+        if ($after === null || $after->is($before) || ! $after->getAttribute('is_waiting')) {
+            return null;
+        }
+
+        return $after;
     }
 }

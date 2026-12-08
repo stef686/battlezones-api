@@ -11,6 +11,7 @@ use App\Enums\PairingFormat;
 use App\Enums\PollType;
 use App\Enums\RegistrationMode;
 use App\Exceptions\CancelledEventIsReadOnly;
+use App\Exceptions\CannotPublishRound;
 use App\Exceptions\EventFieldIsFixed;
 use App\Exceptions\EventIsCancelled;
 use App\Exceptions\EventIsDraft;
@@ -508,6 +509,27 @@ class Event extends Model
     }
 
     /**
+     * Refuse to publish a Round that no longer fits the field it was paired
+     * from. Called with the Round's row locked, the lock registration takes
+     * on Round 1 too, so an entry either lands before this reads the field
+     * and is seen, or waits and finds Round 1 Live.
+     *
+     * @throws CannotPublishRound
+     */
+    public function ensureRoundCanBePublished(Round $round): void
+    {
+        if ($round->number === 1
+            && $this->pairing_format->fixesFieldAtRoundOne()
+            && ! $this->roundOnePlacesTheField()) {
+            throw CannotPublishRound::fieldChanged();
+        }
+
+        if (! $this->roundKeepsTheSides($round)) {
+            throw CannotPublishRound::sidesChanged();
+        }
+    }
+
+    /**
      * Whether Round 1's Games place exactly the field as it stands: every
      * Attendee not Dropped, nobody else. A Round Robin or a Knockout may only
      * publish Round 1 while this holds, or an entry made since it was paired
@@ -519,6 +541,23 @@ class Event extends Model
         $field = $this->attendees()->whereNull('dropped_at')->pluck('id');
 
         return $placed->diff($field)->isEmpty() && $field->diff($placed)->isEmpty();
+    }
+
+    /**
+     * Everyone Round 1 placed, Byes included, in id order: the field a Round
+     * Robin's whole schedule is derived from, whoever has entered or dropped
+     * since. Read under a shared lock, so inside a transaction an Attendee
+     * cannot be deleted from under whatever is built from it.
+     *
+     * @return Collection<int, EventAttendee>
+     */
+    public function roundOneField(): Collection
+    {
+        return $this->attendees()
+            ->whereIn('id', $this->roundOneAttendeeIds())
+            ->orderBy('id')
+            ->sharedLock()
+            ->get();
     }
 
     /**
@@ -587,15 +626,31 @@ class Event extends Model
     }
 
     /**
-     * The Round the field is playing, derived rather than stored.
-     *
-     * Live is a latch, so the current Round is simply the highest-numbered one
-     * that has been published; a pointer on the Event could only disagree.
+     * The Round the field is playing, derived rather than stored: the
+     * earliest Live Round still waiting on results, or the last Live Round
+     * once every Live Round is done. Ordinarily only the latest Live Round
+     * can be unfinished, so that is the one; a Round Robin may publish every
+     * Round at once, and then the field is on the first it has not finished.
+     * A Bye waits on nobody. A pointer on the Event could only disagree.
      */
+    public function forgetCurrentRound(): void
+    {
+        $this->currentRoundLoaded = false;
+        $this->currentRound = null;
+    }
+
     public function currentRound(): ?Round
     {
         if (! $this->currentRoundLoaded) {
-            $this->currentRound = $this->rounds()->live()->orderByDesc('number')->first();
+            // One query, which the pulse polls: Rounds still waiting first,
+            // the earliest of them, then the rest, the latest of them.
+            $this->currentRound = $this->rounds()->live()
+                ->withExists(['games as is_waiting' => fn (Builder $games) => $games
+                    ->where('is_bye', false)
+                    ->whereNull('submitted_at')])
+                ->orderByDesc('is_waiting')
+                ->orderByRaw('case when is_waiting then number else -number end')
+                ->first();
             $this->currentRoundLoaded = true;
         }
 

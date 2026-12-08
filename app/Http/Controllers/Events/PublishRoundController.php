@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Events;
 
 use App\Enums\RoundStatus;
-use App\Exceptions\CannotPublishRound;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Events\RoundDetailResource;
 use App\Jobs\NotifyRoundIsLive;
@@ -54,15 +53,7 @@ class PublishRoundController extends Controller
         $round = DB::transaction(function () use ($event, $round): Round {
             $round = Round::query()->whereKey($round->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($round->number === 1
-                && $event->pairing_format->fixesFieldAtRoundOne()
-                && ! $event->roundOnePlacesTheField()) {
-                throw CannotPublishRound::fieldChanged();
-            }
-
-            if (! $event->roundKeepsTheSides($round)) {
-                throw CannotPublishRound::sidesChanged();
-            }
+            $event->ensureRoundCanBePublished($round);
 
             $round->update(['status' => RoundStatus::Live]);
 

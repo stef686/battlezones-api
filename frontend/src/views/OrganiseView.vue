@@ -15,6 +15,7 @@ import AppLinkRow from '@/components/AppLinkRow.vue';
 import InviteCaptainForm from '@/components/InviteCaptainForm.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import OutstandingInvites from '@/components/OutstandingInvites.vue';
+import PublishAllRoundsCard from '@/components/PublishAllRoundsCard.vue';
 import PublishEventCard from '@/components/PublishEventCard.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
 import { useEventPulse } from '@/composables/useEventPulse';
@@ -80,9 +81,8 @@ const formatState = computed(() => {
   return `${system} · ${loaded.attendee_size > 1 ? `teams of ${loaded.attendee_size}` : 'singles'}`;
 });
 
-const live = computed(() => [...(rounds.value ?? [])]
-  .filter((round) => round.status === 'live')
-  .sort((left, right) => right.number - left.number)[0] ?? null);
+/** The Round being played, as the API names it: not always the latest Live one. */
+const live = computed(() => (rounds.value ?? []).find((round) => round.is_current) ?? null);
 
 /**
  * The Round being played is read in full so the row that leads to it can say
@@ -280,6 +280,15 @@ const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : [
           testid="flags-link"
         />
       </ul>
+
+      <!-- A Round Robin's pairings never wait on results, so its Organiser
+           may put the whole schedule out at once. -->
+      <PublishAllRoundsCard
+        v-if="mayChange && event.pairing_format === 'round_robin' && rounds !== undefined"
+        :event-slug="props.eventSlug"
+        :rounds="rounds"
+        :round-count="event.round_count ?? null"
+      />
 
       <!-- A Bye has nobody to agree a result with, so its scores are entered
            here. The win itself was awarded when the Round was paired. -->

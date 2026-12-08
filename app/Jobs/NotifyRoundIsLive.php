@@ -26,7 +26,10 @@ class NotifyRoundIsLive implements ShouldQueue
 
     private const CHUNK = 50;
 
-    public function __construct(public Round $round) {}
+    /**
+     * @param  bool  $everyRoundPublished  whether this Round goes out with every Round after it, as Publish all sends them
+     */
+    public function __construct(public Round $round, public bool $everyRoundPublished = false) {}
 
     public function handle(): void
     {
@@ -42,7 +45,7 @@ class NotifyRoundIsLive implements ShouldQueue
                         continue;
                     }
 
-                    Notification::send($players, new RoundLiveNotification($game));
+                    Notification::send($players, new RoundLiveNotification($game, $this->everyRoundPublished));
                 }
             });
     }

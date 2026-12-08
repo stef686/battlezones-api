@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Events;
 
 use App\Enums\PairingFormat;
-use App\Enums\RoundStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\EventPoll;
@@ -44,7 +43,7 @@ class ShowEventPulseController extends Controller
         'standings' => '2026-09-12T14:05:12Z',
         'polls' => '2026-09-12T16:00:00Z',
     ]])]
-    #[ResponseField('data.current_round', 'object', 'The highest-numbered Live Round, or null before any Round is published.', nullable: true)]
+    #[ResponseField('data.current_round', 'object', 'The Round being played: the earliest Live Round still waiting on results, or the last Live Round once every one is done. Null before any Round is published.', nullable: true)]
     #[ResponseField('data.rounds', 'string', 'When a Round was last created, published or unpublished. Null when the Event has no Rounds.', nullable: true)]
     #[ResponseField('data.standings', 'string', 'When a score last changed. In a Knockout, also when an Organiser named who goes through from a level Game, or an Attendee changed, such as dropping; there it is set once anyone has entered. Otherwise null before any result is in.', nullable: true)]
     #[ResponseField('data.polls', 'string', 'When a Poll was last opened, closed or changed. Null when the Event has no Polls.', nullable: true)]
@@ -52,11 +51,7 @@ class ShowEventPulseController extends Controller
     {
         abort_unless($event->isVisibleTo($request->user('sanctum')), 404);
 
-        $currentRound = Round::query()
-            ->where('event_id', $event->getKey())
-            ->where('status', RoundStatus::Live)
-            ->orderByDesc('number')
-            ->first(['id', 'number']);
+        $currentRound = $event->currentRound();
 
         return response()->json([
             'data' => [

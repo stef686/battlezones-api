@@ -42,8 +42,8 @@ function eventBody(status = 'active') {
 
 const ROUNDS = {
     data: [
-        { id: 3, number: 1, name: 'Round 1', status: 'live' },
-        { id: 4, number: 2, name: null, status: 'live' },
+        { id: 3, number: 1, name: 'Round 1', status: 'live', is_current: false },
+        { id: 4, number: 2, name: null, status: 'live', is_current: true },
     ],
 };
 
@@ -171,6 +171,26 @@ describe('the rounds tab', () => {
         expect(router.currentRoute.value.params.roundId).toBe('4');
     });
 
+    it('takes a reader to the round being played when every round is already published', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds`]: {
+                status: 200,
+                body: { data: [
+                    { id: 3, number: 1, name: null, status: 'live', is_current: false },
+                    { id: 4, number: 2, name: null, status: 'live', is_current: true },
+                    { id: 5, number: 3, name: null, status: 'live', is_current: false },
+                ] },
+            },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        mountView(RoundsView);
+        await flushPromises();
+
+        expect(router.currentRoute.value.params.roundId).toBe('4');
+    });
+
     it('leaves nothing to go back to, having replaced itself', async () => {
         stubApi({
             [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: ROUNDS },
@@ -190,7 +210,7 @@ describe('the rounds tab', () => {
         stubApi({
             [`/api/events/${EVENT_SLUG}/rounds`]: {
                 status: 200,
-                body: { data: [...ROUNDS.data, { id: 5, number: 3, name: null, status: 'draft' }] },
+                body: { data: [...ROUNDS.data, { id: 5, number: 3, name: null, status: 'draft', is_current: false }] },
             },
             [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
@@ -206,7 +226,7 @@ describe('the rounds tab', () => {
         stubApi({
             [`/api/events/${EVENT_SLUG}/rounds`]: {
                 status: 200,
-                body: { data: [{ id: 5, number: 1, name: null, status: 'draft' }] },
+                body: { data: [{ id: 5, number: 1, name: null, status: 'draft', is_current: false }] },
             },
             [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },

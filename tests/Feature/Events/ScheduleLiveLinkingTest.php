@@ -4,6 +4,7 @@ use App\Enums\ScheduleBlockType;
 use App\Models\Event;
 use App\Models\EventPoll;
 use App\Models\EventScheduleBlock;
+use App\Models\Game;
 use App\Models\Round;
 use Illuminate\Support\Collection;
 
@@ -124,6 +125,25 @@ test('only the round being played is live, and the ones behind it are finished',
     expect($blocks['Round 1']['target_state'])->toBe('finished')
         ->and($blocks['Round 2']['target_state'])->toBe('live')
         ->and($first->isLive())->toBeTrue();
+});
+
+test('with every round published, rounds ahead of the one being played are not yet anywhere', function () {
+    $event = Event::factory()->active()->create();
+    $rounds = collect([1, 2, 3])->map(fn (int $number): Round => Round::factory()->for($event)->live()->create(['number' => $number]));
+
+    Game::factory()->for($rounds[0])->create(['submitted_at' => now()]);
+    Game::factory()->for($rounds[1])->create();
+    Game::factory()->for($rounds[2])->create();
+
+    foreach ($rounds as $round) {
+        EventScheduleBlock::factory()->for($event)->round($round->id)->create(['label' => "Round {$round->number}"]);
+    }
+
+    $blocks = scheduleBlocks($event);
+
+    expect($blocks['Round 1']['target_state'])->toBe('finished')
+        ->and($blocks['Round 2']['target_state'])->toBe('live')
+        ->and($blocks['Round 3']['target_state'])->toBeNull();
 });
 
 test('nothing is still happening once the event is over', function () {
