@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * What an Organiser does with a Draft Round, under its header on the Round
- * screen: read what it holds, pair it again if it is wrong, then publish it.
+ * screen: read what it holds, pair it again or swap opponents if it is wrong,
+ * then publish it.
  *
  * It lives on the screen Players see rather than on one of its own, so what
  * an Organiser publishes is exactly what they reviewed.
@@ -26,14 +27,21 @@ import { publishRound, regenerateRound, roundTitle, type RoundDetail } from '@/a
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import { useDraftRoundWrites } from '@/composables/useDraftRoundWrites';
 
 const props = defineProps<{
   eventSlug: string;
   round: RoundDetail;
+  /** Whether its Games may be recombined: never in a Round Robin, which follows its schedule. */
+  swappable: boolean;
 }>();
+
+/** Whether a tap on a Game picks it for a swap. The Round screen owns the picking. */
+const swapping = defineModel<boolean>('swapping', { required: true });
 
 const client = useApiClient();
 const queryClient = useQueryClient();
+const { replaceRound, rereadRound } = useDraftRoundWrites(() => props.eventSlug, () => props.round.id);
 
 const confirming = ref(false);
 const publishing = ref(false);
@@ -114,33 +122,10 @@ async function pairAgain(): Promise<void> {
   }
 }
 
-/**
- * Put the Round the API answered with on screen.
- *
- * A read of this Round already on its way — the pulse retires every Round
- * while the Event is active — is called off first: it would land after this
- * and put back the Pairing just replaced, which the Organiser could then
- * publish without ever having seen it.
- */
-async function replaceRound(round: RoundDetail): Promise<void> {
-  const key = keys.round(props.eventSlug, props.round.id);
-
-  await queryClient.cancelQueries({ queryKey: key, exact: true });
-  queryClient.setQueryData(key, round);
-}
-
-/**
- * Say why, and read the Round again: some refusals mean it changed
- * underneath this screen (another Organiser published it, or results came
- * in), and controls for a Draft it no longer is can only be refused again.
- */
 async function refused(caught: unknown, fallback: string): Promise<void> {
   problem.value = caught instanceof ApiError ? caught.message : fallback;
 
-  await Promise.all([
-    queryClient.invalidateQueries({ queryKey: keys.round(props.eventSlug, props.round.id), exact: true }),
-    queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug), exact: true }),
-  ]);
+  await rereadRound();
 }
 </script>
 
@@ -176,6 +161,18 @@ async function refused(caught: unknown, fallback: string): Promise<void> {
       @click="confirmingRepair = true"
     >
       {{ repairing ? 'Pairing…' : 'Pair again' }}
+    </AppButton>
+
+    <AppButton
+      v-if="swappable"
+      data-testid="swap-opponents"
+      variant="secondary"
+      :aria-pressed="swapping"
+      :disabled="busy"
+      block
+      @click="swapping = !swapping"
+    >
+      {{ swapping ? 'Done swapping' : 'Swap opponents' }}
     </AppButton>
 
     <AppAlert

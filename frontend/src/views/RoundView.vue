@@ -13,7 +13,7 @@
  */
 import { ChevronLeft, ChevronRight, Repeat } from 'lucide-vue-next';
 import { useQuery } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
@@ -21,11 +21,13 @@ import { ApiError } from '@/api/errors';
 import { fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
 import { byNumber, fetchRound, fetchRounds, listedColumns, roundTitle, tableLabel, type Pairing, type RoundSummary } from '@/api/rounds';
+import AppButton from '@/components/AppButton.vue';
 import DraftRoundActions from '@/components/DraftRoundActions.vue';
 import GameScoreTable from '@/components/GameScoreTable.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import TextField from '@/components/TextField.vue';
 import { useEventPulse } from '@/composables/useEventPulse';
+import { useOpponentSwap } from '@/composables/useOpponentSwap';
 
 const props = defineProps<{ eventSlug: string; roundId: string }>();
 
@@ -66,6 +68,44 @@ const title = computed(() => round.value === undefined ? 'Round' : roundTitle(ro
  * sent a Draft; an Organiser of a Cancelled Event is, and only reads it.
  */
 const mayChange = computed(() => organiserMayChange(event.value));
+
+/**
+ * Swapping opponents happens on the cards themselves, so the Organiser picks
+ * from the very list they are reviewing — search included, to find one team
+ * in a large field.
+ */
+const swap = useOpponentSwap(() => props.eventSlug, roundId);
+
+const swapping = computed({
+  get: () => swap.active.value,
+  set: (on: boolean) => (on ? swap.start() : swap.finish()),
+});
+
+// A Round that stops being a Draft — published elsewhere, or another Round
+// opened by chevron — has nothing left to swap.
+watch(() => [roundId.value, round.value?.status, mayChange.value], () => {
+  if (round.value?.status !== 'draft' || !mayChange.value) {
+    swap.finish();
+  }
+});
+
+/** A tap on a card picks it while swapping, and opens the Game otherwise. */
+function cardAttributes(pairing: Pairing): Record<string, unknown> {
+  if (swap.active.value) {
+    return {
+      type: 'button',
+      'data-testid': `select-game-${pairing.id}`,
+      'aria-pressed': swap.selected.value === pairing.id,
+      disabled: swap.sending.value,
+      onClick: () => swap.pick(pairing.id),
+    };
+  }
+
+  return {
+    to: { name: 'game', params: { eventSlug: props.eventSlug, gameId: pairing.id } },
+    'data-testid': `open-game-${pairing.id}`,
+  };
+}
 
 const ordered = computed(() => byNumber(rounds.value ?? []));
 const position = computed(() => ordered.value.findIndex((sibling) => sibling.id === roundId.value));
@@ -216,8 +256,10 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
 
       <DraftRoundActions
         v-if="mayChange && round.status === 'draft'"
+        v-model:swapping="swapping"
         :event-slug="props.eventSlug"
         :round="round"
+        :swappable="event?.pairing_format !== 'round_robin'"
       />
 
       <!-- The placeholder carries what a label and a hint used to, because
@@ -277,10 +319,16 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
           <!-- The whole card is the target rather than a link tucked inside
                it: a Player looking for what their opponent brought is aiming
                at a card across a hall, not at a word on one. -->
-          <RouterLink
-            :to="{ name: 'game', params: { eventSlug: props.eventSlug, gameId: pairing.id } }"
-            :data-testid="`open-game-${pairing.id}`"
-            class="block rounded-lg focus:outline-hidden focus-visible:bg-background-1"
+          <!-- While swapping, the same card is a button that picks it: ringed
+               once picked, and lit for a moment once a swap has changed it. -->
+          <component
+            :is="swap.active.value ? 'button' : RouterLink"
+            v-bind="cardAttributes(pairing)"
+            class="block w-full rounded-lg text-left focus:outline-hidden focus-visible:bg-background-1"
+            :class="{
+              'ring-2 ring-primary': swap.active.value && swap.selected.value === pairing.id,
+              'bg-surface transition-colors': swap.changed.value.includes(pairing.id),
+            }"
           >
             <!-- The table number leads, because it is what somebody crossing a
                  hall is looking for. What state the Game is in sits opposite it,
@@ -333,9 +381,52 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
               :columns="columns"
               variant="listing"
             />
-          </RouterLink>
+          </component>
         </li>
       </ul>
+
+      <!-- Pinned above the tab bar, where the thumb already is: what the
+           next tap does, and the way out. -->
+      <div
+        v-if="swap.active.value"
+        data-testid="swap-bar"
+        class="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 -mx-5 flex items-center justify-between gap-3 border-t border-card-line bg-navbar px-5 py-3"
+      >
+        <p
+          v-if="swap.problem.value !== null"
+          data-testid="swap-problem"
+          role="alert"
+          class="min-w-0 text-sm text-destructive"
+        >
+          {{ swap.problem.value }}
+        </p>
+        <p
+          v-else
+          role="status"
+          class="min-w-0 text-sm text-foreground"
+        >
+          {{ swap.sending.value ? 'Swapping…' : swap.selected.value === null ? 'Pick two games to swap opponents' : 'Pick a second game' }}
+        </p>
+
+        <AppButton
+          v-if="swap.selected.value !== null"
+          data-testid="swap-cancel"
+          variant="ghost"
+          size="sm"
+          @click="swap.cancel()"
+        >
+          Cancel
+        </AppButton>
+        <AppButton
+          v-else
+          data-testid="swap-done"
+          variant="ghost"
+          size="sm"
+          @click="swap.finish()"
+        >
+          Done
+        </AppButton>
+      </div>
     </template>
   </main>
 </template>
