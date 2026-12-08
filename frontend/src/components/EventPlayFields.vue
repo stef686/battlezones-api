@@ -12,7 +12,7 @@ import { computed, useId } from 'vue';
 
 import TextField from '@/components/TextField.vue';
 import type { PairingFormat } from '@/api/events';
-import { canOpposeAllegiances, PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
+import { canOpposeAllegiances, derivesRoundCount, pairingFormatLabel, PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
 
 withDefaults(defineProps<{
   errors?: FieldErrors;
@@ -28,17 +28,29 @@ function update<Field extends keyof EventPlay>(field: Field, value: EventPlay[Fi
 
 /**
  * A format that cannot oppose Allegiances turns the switch off as it is
- * chosen, so the Event is never sent asking for both.
+ * chosen, and one that works out its own Rounds clears the count, so the
+ * Event is never sent asking for something its format refuses.
  */
 function chooseFormat(format: PairingFormat): void {
   model.value = {
     ...model.value,
     pairing_format: format,
+    round_count: derivesRoundCount(format) ? '' : model.value.round_count,
     requires_opposed_allegiance: canOpposeAllegiances(format) && model.value.requires_opposed_allegiance,
   };
 }
 
 const allegianceAvailable = computed(() => canOpposeAllegiances(model.value.pairing_format));
+
+const allegianceHint = computed(() => {
+  if (allegianceAvailable.value) {
+    return 'Each game is played between opposing sides.';
+  }
+
+  return model.value.pairing_format === 'knockout'
+    ? 'Not available for a knockout.'
+    : `Not available for a ${pairingFormatLabel(model.value.pairing_format).toLowerCase()} yet.`;
+});
 
 /**
  * Empty means something different in a Round Robin, which has an end of its
@@ -98,7 +110,20 @@ const allegianceHintId = useId();
       </p>
     </fieldset>
 
+    <div
+      v-if="derivesRoundCount(model.pairing_format)"
+      data-testid="event-knockout-rounds"
+    >
+      <p class="block text-sm font-medium text-foreground">
+        Number of rounds
+      </p>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Set by the field: rounds until one is left, so 8 entries play 3 rounds and 9 play 4.
+      </p>
+    </div>
+
     <TextField
+      v-else
       :model-value="model.round_count"
       label="Number of rounds"
       inputmode="numeric"
@@ -120,7 +145,7 @@ const allegianceHintId = useId();
           :id="allegianceHintId"
           class="mt-1 text-sm text-muted-foreground"
         >
-          {{ allegianceAvailable ? 'Each game is played between opposing sides.' : 'Not available for a round robin yet.' }}
+          {{ allegianceHint }}
         </p>
       </div>
 

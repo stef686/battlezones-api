@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $round_id
  * @property int|null $table_number
+ * @property int|null $bracket_slot
  * @property bool $is_bye
  * @property int|null $submitted_by_user_id
  * @property Carbon|null $submitted_at
@@ -41,6 +42,7 @@ use Illuminate\Support\Carbon;
  * @method static Builder<static>|Game newModelQuery()
  * @method static Builder<static>|Game newQuery()
  * @method static Builder<static>|Game query()
+ * @method static Builder<static>|Game whereBracketSlot($value)
  * @method static Builder<static>|Game whereCreatedAt($value)
  * @method static Builder<static>|Game whereEditedAt($value)
  * @method static Builder<static>|Game whereEditedByUserId($value)
@@ -70,6 +72,7 @@ class Game extends Model
     protected $fillable = [
         'round_id',
         'table_number',
+        'bracket_slot',
         'is_bye',
     ];
 

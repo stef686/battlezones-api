@@ -3310,13 +3310,13 @@ export interface operations {
                     max_attendees?: number;
                     /** @description The Event Colour, as a lowercase #rrggbb hex. Left out or null for the platform colour. Editable later. */
                     colour?: string;
-                    /** @description How Rounds are paired. Only formats that are built are accepted: swiss or round_robin. It can never be changed. */
+                    /** @description How Rounds are paired. Only formats that are built are accepted: swiss, round_robin or knockout. It can never be changed. */
                     pairing_format: string;
                     /** @description How the Event is played. Left out or null, it runs open-ended and Players need not pick a side. */
                     settings?: {
-                        /** @description How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. */
+                        /** @description How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. Refused for a knockout, which runs as many Rounds as its field needs. */
                         round_count?: number;
-                        /** @description Whether Players pick a side, and are paired against the other one. Refused for a round_robin, for now. */
+                        /** @description Whether Players pick a side, and are paired against the other one. Refused for a knockout, and for a round_robin for now. */
                         requires_opposed_allegiance?: boolean;
                     };
                     /** @description The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one. */
@@ -3484,7 +3484,7 @@ export interface operations {
                             } | null;
                             /** @description Whether the Event has a Schedule block, which fixes its timezone: every block's day is read in it. */
                             timezone_is_fixed: boolean;
-                            /** @description How many Rounds the Event will run. Null while not known: an open-ended Swiss Event, or a Round Robin with no round count before Round 1 has fixed its field. */
+                            /** @description How many Rounds the Event will run. A Knockout derives it from its field: the one Round 1 placed, or the entries so far before then. Null while not known: an open-ended Swiss Event, a Round Robin with no round count before Round 1 has fixed its field, or a Knockout with fewer than two entries. */
                             round_count: number | null;
                         };
                     };

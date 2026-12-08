@@ -11,8 +11,10 @@ use App\Exceptions\RoundHasResults;
 use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\EventScoreType;
+use App\Models\Game;
 use App\Models\Round;
 use App\Services\HungarianMatcher;
+use App\Services\KnockoutBracket;
 use App\Services\RoundRobinSchedule;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -110,6 +112,10 @@ class GenerateRoundPairings
             return $this->pairRoundRobin($event, $roundNumber, $existing);
         }
 
+        if ($event->pairing_format === PairingFormat::Knockout) {
+            return $this->pairKnockout($event, $roundNumber, $existing);
+        }
+
         $rankingScoreTypes = $this->rankingScoreTypes($event);
         $totals = $this->scoreTotals($event);
 
@@ -175,6 +181,72 @@ class GenerateRoundPairings
         ['pairs' => $pairs, 'byes' => $byes] = $this->withoutTheDropped($schedule->round($roundNumber));
 
         return $this->persist($event, $roundNumber, $existing, $pairs, $byes);
+    }
+
+    /**
+     * Round 1 draws the field at random into a bracket; every later Round
+     * pairs the winners of neighbouring slots of the Round before, so pairing
+     * one again re-derives the same Games.
+     *
+     * @throws CannotGeneratePairings
+     */
+    private function pairKnockout(Event $event, int $roundNumber, ?Round $existing): Round
+    {
+        if ($roundNumber === 1) {
+            $field = $event->attendees()->whereNull('dropped_at')->sharedLock()->get();
+
+            if ($field->count() < 2) {
+                throw CannotGeneratePairings::tooFewAttendees();
+            }
+
+            return $this->persistBracket($event, $roundNumber, $existing, KnockoutBracket::roundOne($field->shuffle()->values()->all()));
+        }
+
+        $previous = $event->rounds()->where('number', $roundNumber - 1)->sole()
+            ->games()->with(['attendees', 'scores'])->orderBy('bracket_slot')->get();
+
+        if ($previous->count() < 2) {
+            throw CannotGeneratePairings::knockoutHasAWinner();
+        }
+
+        $rankingScoreTypes = $this->rankingScoreTypes($event);
+        $advancing = $previous->map(fn (Game $game): EventAttendee => $this->advancingFrom($game, $rankingScoreTypes))->all();
+
+        return $this->persistBracket($event, $roundNumber, $existing, array_chunk($advancing, 2));
+    }
+
+    /**
+     * Who goes through from a Knockout Game: a Bye's holder, or the Attendee
+     * ahead on the first ranked Score Type that separates the two, taken in
+     * the order Standings rank in.
+     *
+     * @param  Collection<int, EventScoreType>  $rankingScoreTypes
+     *
+     * @throws CannotGeneratePairings where every ranked Score Type is level
+     */
+    private function advancingFrom(Game $game, Collection $rankingScoreTypes): EventAttendee
+    {
+        if ($game->is_bye) {
+            return $game->attendees->sole();
+        }
+
+        [$first, $second] = $game->attendees->values()->all();
+
+        foreach ($rankingScoreTypes as $scoreType) {
+            $scoreOf = fn (EventAttendee $attendee): float => (float) $game->scores
+                ->where('event_attendee_id', $attendee->id)
+                ->firstWhere('event_score_type_id', $scoreType->id)?->value;
+
+            $comparison = $scoreOf($first) <=> $scoreOf($second);
+
+            if ($comparison !== 0) {
+                $firstIsAhead = $scoreType->sort_direction === SortDirection::Desc ? $comparison > 0 : $comparison < 0;
+
+                return $firstIsAhead ? $first : $second;
+            }
+        }
+
+        throw CannotGeneratePairings::levelKnockoutGame($game->table_number);
     }
 
     /**
@@ -607,6 +679,42 @@ class GenerateRoundPairings
             <=> min($positionOf[$b[0]->id], $positionOf[$b[1]->id]));
 
         return $pairs;
+    }
+
+    /**
+     * Each slot becomes a Game, or a Bye where its second place is empty, and
+     * keeps its place in the bracket. Games take tables in bracket order;
+     * Byes hold no table.
+     *
+     * @param  array<int, array{0: EventAttendee, 1?: EventAttendee|null}>  $slots  in bracket order
+     */
+    private function persistBracket(Event $event, int $roundNumber, ?Round $existing, array $slots): Round
+    {
+        $round = $existing ?? $event->rounds()->create([
+            'number' => $roundNumber,
+            'status' => RoundStatus::Draft,
+        ]);
+
+        $tableNumber = 0;
+
+        foreach ($slots as $slot => $places) {
+            $home = $places[0];
+            $away = $places[1] ?? null;
+
+            $game = $round->games()->create([
+                'table_number' => $away === null ? null : ++$tableNumber,
+                'bracket_slot' => $slot,
+                'is_bye' => $away === null,
+            ]);
+
+            $game->attendees()->attach(array_filter([$home->id, $away?->id]));
+
+            if ($away === null) {
+                $this->storeGameScores->awardByeWin($game);
+            }
+        }
+
+        return $round;
     }
 
     /**

@@ -14,13 +14,13 @@ enum PairingFormat: string
      *
      * An Event may only be created in a format that is built (ADR 0006).
      * The rest are offered as coming soon rather than accepted and then
-     * quietly paired as Swiss. Change this as each one lands (#168, #169).
+     * quietly paired as Swiss. Change this as each one lands (#169).
      */
     public function isAvailable(): bool
     {
         return match ($this) {
-            self::Swiss, self::RoundRobin => true,
-            self::Knockout, self::Random => false,
+            self::Swiss, self::RoundRobin, self::Knockout => true,
+            self::Random => false,
         };
     }
 
@@ -32,6 +32,29 @@ enum PairingFormat: string
     public function flagsRematches(): bool
     {
         return $this !== self::RoundRobin;
+    }
+
+    /**
+     * Whether Round 1 fixes the field for the rest of the Event: a Round
+     * Robin's schedule and a Knockout's bracket are both derived from the
+     * Attendees Round 1 places, so nobody can enter once it is Live.
+     */
+    public function fixesFieldAtRoundOne(): bool
+    {
+        return $this === self::RoundRobin || $this === self::Knockout;
+    }
+
+    /**
+     * How the format reads in a sentence: "a round robin can't…".
+     */
+    public function inASentence(): string
+    {
+        return match ($this) {
+            self::Swiss => 'a swiss event',
+            self::RoundRobin => 'a round robin',
+            self::Knockout => 'a knockout',
+            self::Random => 'a random event',
+        };
     }
 
     /**

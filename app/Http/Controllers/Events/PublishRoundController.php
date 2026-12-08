@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Events;
 
-use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
 use App\Exceptions\CannotPublishRound;
 use App\Http\Controllers\Controller;
@@ -56,7 +55,7 @@ class PublishRoundController extends Controller
             $round = Round::query()->whereKey($round->getKey())->lockForUpdate()->firstOrFail();
 
             if ($round->number === 1
-                && $event->pairing_format === PairingFormat::RoundRobin
+                && $event->pairing_format->fixesFieldAtRoundOne()
                 && ! $event->roundOnePlacesTheField()) {
                 throw CannotPublishRound::fieldChanged();
             }

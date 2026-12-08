@@ -44,7 +44,7 @@ import ScoreTypeListEditor from '@/components/ScoreTypeListEditor.vue';
 import TextField from '@/components/TextField.vue';
 import TimezoneField from '@/components/TimezoneField.vue';
 import { useSlugAvailability } from '@/composables/useSlugAvailability';
-import { errorsUnder, pairingFormatLabel, teamSizeLabel, type FieldErrors } from '@/lib/event-fields';
+import { derivesRoundCount, errorsUnder, pairingFormatLabel, teamSizeLabel, type EventPlay, type FieldErrors } from '@/lib/event-fields';
 import {
   WIZARD_STEPS,
   blankDraft,
@@ -391,7 +391,7 @@ const summary = computed((): { step: WizardStep; name: string; rows: SummaryRow[
       { label: 'Places', value: shape.max_attendees === '' ? 'No limit' : shape.max_attendees },
       // Permanent, as the slug is: PATCH refuses it (ADR 0002).
       { label: 'Pairing', value: pairingFormatLabel(play.pairing_format), warning: 'Can\'t be changed later' },
-      { label: 'Rounds', value: play.round_count === '' ? 'Open-ended' : roundsLabel(Number(play.round_count)) },
+      { label: 'Rounds', value: roundsSummary(play) },
       { label: 'Allegiance', value: play.requires_opposed_allegiance ? 'Players pick a side' : 'No' },
       { label: 'Scoring', value: scoreTypes.map((row) => row.name).join(', ') },
     ],
@@ -420,6 +420,15 @@ const previewDates = computed(() => formatDateRange(draft.value.details.starts_a
 
 function roundsLabel(count: number): string {
   return count === 1 ? '1 round' : `${count} rounds`;
+}
+
+/** How many Rounds the Event will run, as far as the wizard knows. */
+function roundsSummary(play: EventPlay): string {
+  if (derivesRoundCount(play.pairing_format)) {
+    return 'Follows the field';
+  }
+
+  return play.round_count === '' ? 'Open-ended' : roundsLabel(Number(play.round_count));
 }
 </script>
 

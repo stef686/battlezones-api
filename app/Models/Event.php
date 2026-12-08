@@ -13,6 +13,7 @@ use App\Exceptions\CancelledEventIsReadOnly;
 use App\Exceptions\EventFieldIsFixed;
 use App\Exceptions\EventIsCancelled;
 use App\Exceptions\EventIsDraft;
+use App\Services\KnockoutBracket;
 use App\Services\RoundRobinSchedule;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -82,9 +83,9 @@ use Illuminate\Support\Facades\DB;
  * @property-read int|null $updates_count
  *
  * @method static \Database\Factories\EventFactory factory($count = null, $state = [])
+ * @method static Builder<static>|Event listed()
  * @method static Builder<static>|Event newModelQuery()
  * @method static Builder<static>|Event newQuery()
- * @method static Builder<static>|Event listed()
  * @method static Builder<static>|Event query()
  * @method static Builder<static>|Event whereAttendeeSize($value)
  * @method static Builder<static>|Event whereBannerPath($value)
@@ -440,13 +441,14 @@ class Event extends Model
     }
 
     /**
-     * Whether the field can no longer change: a Round Robin once Round 1 is
-     * Live, because its schedule was derived from the field that Round fixed
-     * (ADR 0007). Organisers are no exception, unlike a full Event.
+     * Whether the field can no longer change: a Round Robin or a Knockout once
+     * Round 1 is Live, because its schedule (ADR 0007) or bracket was derived
+     * from the field that Round fixed. Organisers are no exception, unlike a
+     * full Event.
      */
     public function fieldIsFixed(): bool
     {
-        return $this->pairing_format === PairingFormat::RoundRobin
+        return $this->pairing_format->fixesFieldAtRoundOne()
             && $this->rounds()->live()->where('number', 1)->exists();
     }
 
@@ -463,22 +465,22 @@ class Event extends Model
      */
     public function ensureFieldIsOpen(): void
     {
-        if ($this->pairing_format !== PairingFormat::RoundRobin) {
+        if (! $this->pairing_format->fixesFieldAtRoundOne()) {
             return;
         }
 
         $roundOne = $this->rounds()->where('number', 1)->lockForUpdate()->first();
 
         if ($roundOne?->isLive() === true) {
-            throw EventFieldIsFixed::roundRobin();
+            throw EventFieldIsFixed::forFormat($this->pairing_format);
         }
     }
 
     /**
      * Whether Round 1's Games place exactly the field as it stands: every
-     * Attendee not Dropped, nobody else. A Round Robin may only publish
-     * Round 1 while this holds, or an entry made since it was paired would be
-     * left out of the whole schedule (ADR 0007).
+     * Attendee not Dropped, nobody else. A Round Robin or a Knockout may only
+     * publish Round 1 while this holds, or an entry made since it was paired
+     * would be left out of the whole schedule (ADR 0007) or bracket.
      */
     public function roundOnePlacesTheField(): bool
     {
@@ -584,11 +586,16 @@ class Event extends Model
      * stops part way through its schedule, or starts it again past its end
      * (#274). Without one, Swiss is open-ended and a Round Robin plays its
      * schedule once, which is only known once Round 1 has fixed the field
-     * (ADR 0007).
+     * (ADR 0007). A Knockout never has one: it runs ⌈log₂ N⌉ Rounds of the
+     * field Round 1 placed, or of the entries so far before Round 1 exists.
      */
     public function plannedRoundCount(): ?int
     {
         $roundCount = $this->settings->roundCount;
+
+        if ($this->pairing_format === PairingFormat::Knockout) {
+            return $this->knockoutRoundCount();
+        }
 
         if ($roundCount !== null || $this->pairing_format !== PairingFormat::RoundRobin) {
             return $roundCount;
@@ -597,6 +604,15 @@ class Event extends Model
         $fieldSize = $this->roundOneAttendeeIds()->count();
 
         return $fieldSize === 0 ? null : RoundRobinSchedule::lengthFor($fieldSize);
+    }
+
+    private function knockoutRoundCount(): ?int
+    {
+        $fieldSize = $this->rounds()->where('number', 1)->exists()
+            ? $this->roundOneAttendeeIds()->count()
+            : $this->attendees()->whereNull('dropped_at')->count();
+
+        return $fieldSize < 2 ? null : KnockoutBracket::roundCountFor($fieldSize);
     }
 
     /**

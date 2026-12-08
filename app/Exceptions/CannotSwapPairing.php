@@ -26,6 +26,11 @@ class CannotSwapPairing extends RuntimeException
         return new self("A round robin's pairings follow its schedule.");
     }
 
+    public static function followsBracket(): self
+    {
+        return new self("A knockout's later rounds follow its bracket.");
+    }
+
     public static function sameGame(): self
     {
         return new self('A Game has to be swapped with a different Game.');

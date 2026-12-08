@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\StoreGameScores;
 use App\Enums\Allegiance;
 use App\Enums\PairingFormat;
 use App\Enums\RoundStatus;
@@ -287,4 +288,43 @@ test('a round robin refuses swaps, because its pairings follow its schedule', fu
         ->assertJsonPath('message', "A round robin's pairings follow its schedule.");
 
     expect(pairingsOf($round))->toBe($before);
+});
+
+test('a knockout swaps round 1 pairings, but its later rounds follow the bracket', function () {
+    $event = pairableEvent();
+    $event->update(['pairing_format' => PairingFormat::Knockout]);
+    EventAttendee::factory()->count(8)->for($event)->withMember()->create();
+    $organiser = organiserOf($event);
+
+    $roundOne = generatePairings($event);
+    [$first, $second] = $roundOne->games()->orderBy('table_number')->get()->all();
+    $before = pairingsOf($roundOne);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.rounds.swap', ['event' => $event->slug, 'round' => $roundOne->id]), [
+            'game_ids' => [$first->id, $second->id],
+        ])
+        ->assertSuccessful();
+
+    expect(pairingsOf($roundOne))->not->toBe($before);
+
+    $roundOne->update(['status' => RoundStatus::Live]);
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->sole();
+    $roundOne->games()->with('attendees')->get()->each(fn (Game $game) => app(StoreGameScores::class)->execute($game, [
+        $game->attendees[0]->id => [$victoryPoints->id => 20],
+        $game->attendees[1]->id => [$victoryPoints->id => 10],
+    ]));
+
+    $roundTwo = generatePairings($event);
+    [$first, $second] = $roundTwo->games()->orderBy('table_number')->get()->all();
+    $before = pairingsOf($roundTwo);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.rounds.swap', ['event' => $event->slug, 'round' => $roundTwo->id]), [
+            'game_ids' => [$first->id, $second->id],
+        ])
+        ->assertStatus(422)
+        ->assertJsonPath('message', "A knockout's later rounds follow its bracket.");
+
+    expect(pairingsOf($roundTwo))->toBe($before);
 });

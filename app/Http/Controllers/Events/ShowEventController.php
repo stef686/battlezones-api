@@ -59,7 +59,7 @@ class ShowEventController extends Controller
     #[ResponseField('data.requires_allegiance', 'boolean', 'Whether a party must declare a side, because this Event pairs across the divide.')]
     #[ResponseField('data.attendees_count', 'integer', 'How many parties have entered. Present where the caller counted them.')]
     #[ResponseField('data.is_full', 'boolean', 'Whether every place has been taken. A null limit is no limit.')]
-    #[ResponseField('data.round_count', 'integer', 'How many Rounds the Event will run. Null while not known: an open-ended Swiss Event, or a Round Robin with no round count before Round 1 has fixed its field.', nullable: true)]
+    #[ResponseField('data.round_count', 'integer', 'How many Rounds the Event will run. A Knockout derives it from its field: the one Round 1 placed, or the entries so far before then. Null while not known: an open-ended Swiss Event, a Round Robin with no round count before Round 1 has fixed its field, or a Knockout with fewer than two entries.', nullable: true)]
     #[ResponseField('data.timezone_is_fixed', 'boolean', 'Whether the Event has a Schedule block, which fixes its timezone: every block\'s day is read in it.')]
     #[ResponseField('data.viewer', 'object', 'What the reader may see and do at this Event. Null for an anonymous request.', nullable: true)]
     #[ResponseField('data.viewer.is_organiser', 'boolean', 'Whether the reader runs this Event.')]

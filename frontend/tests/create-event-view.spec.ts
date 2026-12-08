@@ -1081,7 +1081,7 @@ describe('how the event is played', () => {
         await view.get('[data-testid="event-game-system"]').setValue('4');
     }
 
-    it('offers every pairing format, but only swiss and round robin can be chosen yet', async () => {
+    it('offers every pairing format, but only swiss, round robin and knockout can be chosen yet', async () => {
         stubApi({ '/api/game-systems': GAME_SYSTEMS, '/api/countries': COUNTRIES });
 
         const view = mountView();
@@ -1091,14 +1091,12 @@ describe('how the event is played', () => {
         const formats = ['swiss', 'round_robin', 'knockout', 'random']
             .map((format) => view.get<HTMLInputElement>(`[data-testid="event-pairing-format-${format}"]`));
 
-        expect(formats.map((format) => format.element.disabled)).toEqual([false, false, true, true]);
+        expect(formats.map((format) => format.element.disabled)).toEqual([false, false, false, true]);
         expect(formats[0]?.element.checked).toBe(true);
 
-        for (const format of ['knockout', 'random']) {
-            expect(view.get(`[data-testid="event-pairing-format-${format}-option"]`).text()).toContain('Coming soon');
-        }
+        expect(view.get('[data-testid="event-pairing-format-random-option"]').text()).toContain('Coming soon');
 
-        for (const format of ['swiss', 'round_robin']) {
+        for (const format of ['swiss', 'round_robin', 'knockout']) {
             expect(view.get(`[data-testid="event-pairing-format-${format}-option"]`).text()).not.toContain('Coming soon');
         }
     });
@@ -1129,6 +1127,41 @@ describe('how the event is played', () => {
 
         expect(bodyOf(fetch, 'POST')).toMatchObject({
             pairing_format: 'round_robin',
+            settings: { round_count: null, requires_opposed_allegiance: false },
+        });
+    });
+
+    it('runs a knockout, its rounds following from the field and no sides picked', async () => {
+        const fetch = stubApi({
+            '/api/game-systems': GAME_SYSTEMS,
+            '/api/countries': COUNTRIES,
+            'POST /api/events': { status: 201, body: createdBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+        await toFormat(view);
+        await view.get('[data-testid="event-round-count"]').setValue('5');
+        await view.get('[data-testid="event-allegiance"]').setValue(true);
+        await view.get('[data-testid="event-pairing-format-knockout"]').setValue(true);
+
+        expect(view.find('[data-testid="event-round-count"]').exists()).toBe(false);
+        expect(view.get('[data-testid="event-knockout-rounds"]').text()).toContain('8 entries play 3 rounds');
+        expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.disabled).toBe(true);
+        expect(view.get<HTMLInputElement>('[data-testid="event-allegiance"]').element.checked).toBe(false);
+        expect(view.text()).toContain('Not available for a knockout.');
+
+        await next(view);
+
+        const format = view.get('[data-testid="create-summary-format"]').text();
+        expect(format).toContain('Knockout');
+        expect(format).toContain('Follows the field');
+
+        await view.get('[data-testid="create-submit"]').trigger('click');
+        await flushPromises();
+
+        expect(bodyOf(fetch, 'POST')).toMatchObject({
+            pairing_format: 'knockout',
             settings: { round_count: null, requires_opposed_allegiance: false },
         });
     });
