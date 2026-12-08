@@ -185,7 +185,14 @@ test('the bye goes by chance to one of the majority allegiance', function () {
     $loyalists = attendeesFor($event, 3, Allegiance::Loyalist);
     attendeesFor($event, 2, Allegiance::Traitor);
 
-    $byeHolders = collect(drawRepeatedly($event, fn (Round $round): int => byeHoldersIn($round)[0]))->unique();
+    $byeHolders = collect(drawRepeatedly($event, function (Round $round): int {
+        $bye = $round->games()->where('is_bye', true)->sole();
+
+        expect($round->games()->count())->toBe(3)
+            ->and($bye->table_number)->toBeNull();
+
+        return byeHoldersIn($round)[0];
+    }))->unique();
 
     expect($byeHolders->count())->toBeGreaterThan(1)
         ->and($byeHolders->diff($loyalists->pluck('id'))->all())->toBe([]);

@@ -108,6 +108,10 @@ class GenerateRoundPairings
     /**
      * Pair the field into Round $roundNumber: into $existing when pairing a
      * Draft again, otherwise into a new Round.
+     *
+     * Swiss pairs on a rank order that is the same every time, but gives the
+     * Bye by chance among those tied for lowest placed, so in Round 1 it is
+     * not always the latest entry's.
      */
     private function pair(Event $event, int $roundNumber, ?Round $existing = null): Round
     {
@@ -135,9 +139,6 @@ class GenerateRoundPairings
         $scoreGroups = $this->scoreGroups($ranked, $rankingScoreTypes->first(), $totals);
         $previousOpponents = $this->previousOpponents($event);
 
-        // Pairing reads a rank order that is the same every time, but the Bye
-        // goes by chance among those tied for lowest placed, so in Round 1 it
-        // is not always the latest entry's.
         $byes = $this->byes(
             $event,
             $this->inStandingsOrder($ranked, $rankingScoreTypes, $totals, tiesByChance: true),
