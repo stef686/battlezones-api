@@ -600,7 +600,10 @@ export interface SentInvite {
     email: string;
     name: string | null;
     is_claimed: boolean;
+    /** When it last went out: sending again renews the one Invite in place. */
+    sent_at: string | null;
     expires_at: string | null;
+    has_expired: boolean;
 }
 
 /**
@@ -618,6 +621,16 @@ export function inviteCaptain(
         email: invitee.email,
         ...(invitee.name === undefined || invitee.name === null || invitee.name === '' ? {} : { name: invitee.name }),
     }).then((response) => response.data);
+}
+
+/**
+ * The Captains invited to the Event who have not entered yet, in the order
+ * they were first invited. Organisers only. A Captain who has entered is an
+ * Attendee now, and a partner's Invite belongs to their Attendee, so neither
+ * is here.
+ */
+export function fetchOutstandingInvites(client: ApiClient, slug: string): Promise<SentInvite[]> {
+    return client.get<{ data: SentInvite[] }>(`${eventPath(slug)}/invites`).then((response) => response.data);
 }
 
 /** A fresh invitation to the address already on file, for a partner who never answered. */

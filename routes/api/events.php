@@ -18,6 +18,7 @@ use App\Http\Controllers\Events\ListEventAttendeesController;
 use App\Http\Controllers\Events\ListEventFactionsController;
 use App\Http\Controllers\Events\ListEventFlaggedResultsController;
 use App\Http\Controllers\Events\ListEventGalleryController;
+use App\Http\Controllers\Events\ListEventInvitesController;
 use App\Http\Controllers\Events\ListEventOrganisersController;
 use App\Http\Controllers\Events\ListEventPollsController;
 use App\Http\Controllers\Events\ListEventRoundsController;
@@ -123,6 +124,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::delete('events/{event:slug}/organisers/{user}', DeleteEventOrganiserController::class)
         ->name('events.organisers.destroy');
 
+    Route::get('events/{event:slug}/invites', ListEventInvitesController::class)
+        ->name('events.invites.index');
     Route::post('events/{event:slug}/invites', StoreEventInviteController::class)
         ->name('events.invites.store');
 

@@ -8,11 +8,13 @@
  * API refuses a Draft ("Publish the event first."): the form says so up
  * front, and shows the refusal as sent if an address is tried anyway.
  */
+import { useQueryClient } from '@tanstack/vue-query';
 import { ref } from 'vue';
 
 import { useApiClient } from '@/api';
 import { formFailure, type FormFailure } from '@/api/errors';
 import { inviteCaptain } from '@/api/events';
+import { keys } from '@/api/keys';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import TextField from '@/components/TextField.vue';
@@ -24,6 +26,7 @@ const props = defineProps<{
 }>();
 
 const client = useApiClient();
+const queryClient = useQueryClient();
 
 const email = ref('');
 const name = ref('');
@@ -61,6 +64,9 @@ async function send(): Promise<void> {
 
   email.value = '';
   name.value = '';
+
+  // The new Invite joins those waiting on the hub's list below.
+  await queryClient.invalidateQueries({ queryKey: keys.invites(props.eventSlug) });
 }
 </script>
 
