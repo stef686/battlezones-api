@@ -7173,7 +7173,7 @@ paths:
     delete:
       summary: 'Undrop a Team'
       operationId: undropATeam
-      description: 'Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422.'
+      description: 'Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422. In a Knockout, a Drop can be reversed only while the next Round is a Draft (pairing it again then puts the Attendee back); once that Round is Live it is refused with 422, unless the Attendee was knocked out in their last Game.'
       parameters: []
       responses:
         200:
@@ -7245,17 +7245,33 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                  errors:
+                oneOf:
+                  -
+                    description: ''
                     type: object
                     properties:
-                      attendee:
-                        type: array
-                        items:
-                          type: string
+                      message:
+                        type: string
+                      errors:
+                        type: object
+                        properties:
+                          attendee:
+                            type: array
+                            items:
+                              type: string
+                  -
+                    description: 'A Knockout whose next Round is Live.'
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                      errors:
+                        type: object
+                        properties:
+                          attendee:
+                            type: array
+                            items:
+                              type: string
       tags:
         - Events
     parameters:

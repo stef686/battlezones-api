@@ -21,7 +21,7 @@ class UndropEventAttendeeController extends Controller
 {
     public function __construct(private UndropAttendee $undropAttendee) {}
 
-    #[Endpoint('Undrop a Team', 'Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422.')]
+    #[Endpoint('Undrop a Team', 'Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422. In a Knockout, a Drop can be reversed only while the next Round is a Draft (pairing it again then puts the Attendee back); once that Round is Live it is refused with 422, unless the Attendee was knocked out in their last Game.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('attendee_id', 'integer', 'The id of the attendee.', example: 1)]
     #[Response(status: 200, content: ['data' => [
@@ -45,6 +45,7 @@ class UndropEventAttendeeController extends Controller
         'games' => [],
     ]])]
     #[Response(status: 422, content: ['message' => 'This team has not been dropped.', 'errors' => ['attendee' => ['This team has not been dropped.']]])]
+    #[Response(status: 422, content: ['message' => 'Their place in the next round has gone to someone else.', 'errors' => ['attendee' => ['Their place in the next round has gone to someone else.']]], description: 'A Knockout whose next Round is Live.')]
     public function __invoke(Request $request, Event $event, EventAttendee $attendee): EventAttendeeDetailResource
     {
         abort_unless($event->isVisibleTo($request->user()), 404);

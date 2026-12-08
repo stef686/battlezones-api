@@ -75,6 +75,8 @@ export interface EventSummary {
     max_attendees: number | null;
     /** How many Players make up one party. Two for a doubles Event. */
     attendee_size: number;
+    /** How Rounds are paired. */
+    pairing_format: PairingFormat;
     requires_allegiance: boolean;
     /** The wall clock the Event is run on, which every schedule time is in. */
     timezone: string;

@@ -193,7 +193,8 @@ const { data: rounds } = useQuery({
  * into: the team rejoins from the Round after it. Said beside the button
  * rather than asked, because Undrop takes no confirmation, and not refused,
  * because until a Draft Round can be discarded (#196) refusing would leave
- * the team out with no way back in.
+ * the team out with no way back in. In a Knockout the Draft gave their place
+ * to the opponent they stranded, and pairing it again gives it back.
  */
 const draftedWithout = computed(() => {
   if (attendee.value?.paired_in_draft_round === true) {
@@ -357,7 +358,9 @@ async function changeDrop(change: () => Promise<Attendee>, fallback: string): Pr
           data-testid="undrop-draft-round"
           class="text-sm text-muted-foreground-1"
         >
-          {{ roundTitle(draftedWithout) }} is being drafted without them, so they will be paired from the round after it.
+          {{ event?.pairing_format === 'knockout'
+            ? `${roundTitle(draftedWithout)} is being drafted without them. Pair it again after undropping to put them back.`
+            : `${roundTitle(draftedWithout)} is being drafted without them, so they will be paired from the round after it.` }}
         </p>
 
         <AppButton
