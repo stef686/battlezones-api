@@ -83,7 +83,7 @@ test('the email names the lead, quotes the reason and links to the event; the ap
         $mail = $notification->toMail($world['player']);
 
         return $mail->subject === 'London Grand Tournament has been cancelled'
-            && $mail->introLines === ['Rogal Dorn has cancelled London Grand Tournament.', '“The venue flooded.”']
+            && $mail->introLines === ['Rogal Dorn has cancelled London Grand Tournament.', '“The venue flooded\\.”']
             && $mail->actionText === 'View the event'
             && $mail->actionUrl === Frontend::url('/events/'.$world['event']->slug)
             && $notification->toArray($world['player']) === [
@@ -114,6 +114,31 @@ test('a platform admin who cancels is not named, and the lead is told like every
         === ['An organiser has cancelled London Grand Tournament.']);
     Notification::assertSentToTimes($world['lead'], EventCancelledNotification::class, 1);
     Notification::assertNotSentTo($admin, EventCancelledNotification::class);
+});
+
+test('names and a reason typed as markdown reach the email as plain text', function () {
+    $world = eventWithEveryStake();
+    $world['event']->update(['name' => '# Big *Event*']);
+
+    app(CancelEvent::class)->execute($world['event'], $world['lead'], '[Claim your refund](https://evil.example)');
+
+    Notification::assertSentTo($world['player'], function (EventCancelledNotification $notification) use ($world): bool {
+        $html = (string) $notification->toMail($world['player'])->render();
+
+        return ! str_contains($html, 'href="https://evil.example"')
+            && str_contains($html, '[Claim your refund](https://evil.example)')
+            && str_contains($html, '# Big *Event*')
+            && ! str_contains($html, '<em>Event</em>');
+    });
+});
+
+test('a captain whose invite has expired is not told', function () {
+    $world = eventWithEveryStake();
+    EventInvite::query()->where('user_id', $world['captain']->id)->update(['expires_at' => now()->subMinute()]);
+
+    app(CancelEvent::class)->execute($world['event'], $world['lead']);
+
+    Notification::assertNotSentTo($world['captain'], EventCancelledNotification::class);
 });
 
 test('a player who also organises, or holds an invite too, is told once', function () {

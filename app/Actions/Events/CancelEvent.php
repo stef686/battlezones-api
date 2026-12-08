@@ -9,6 +9,7 @@ use App\Models\EventAttendeeMembership;
 use App\Models\EventInvite;
 use App\Models\User;
 use App\Notifications\Events\EventCancelledNotification;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +78,8 @@ class CancelEvent
                     ->where(fn (Builder $query) => $query->whereNull('closes_at')->orWhere('closes_at', '>', $now))
                     ->update(['closes_at' => $now]);
 
-                $toTell = $this->peopleToTell($event, $cancelledBy);
+                $toTell = $this->peopleToTell($event, $cancelledBy, $now);
+
                 $notification = EventCancelledNotification::cancelledBy($event->refresh(), $cancelledBy);
 
                 DB::afterCommit(fn () => Notification::send($toTell, $notification));
@@ -86,9 +88,9 @@ class CancelEvent
             return $cancelled;
         });
 
-        $event->refresh();
-
         if ($cancelled === 0) {
+            $event->refresh();
+
             throw ValidationException::withMessages(['status' => self::refusalFor($event->status)]);
         }
     }
@@ -96,12 +98,17 @@ class CancelEvent
     /**
      * Everyone with a stake in the Event, once each, never the canceller:
      * every Player of every Attendee (Dropped ones included), every
-     * Organiser, and every holder of a Captain Invite, who was asked in and
-     * may not have entered yet.
+     * Organiser, and every holder of an unexpired Captain Invite, who was
+     * asked in and may not have entered yet.
+     *
+     * A Captain Invite counts while it has not expired, revoked or not: claiming
+     * an account revokes it, and a claimed Captain was still asked in. A Player
+     * removed from their Attendee keeps theirs (RemoveAttendeeMember leaves it,
+     * so they can still enter on their own), and so keeps a stake and is told.
      *
      * @return Collection<int, User>
      */
-    private function peopleToTell(Event $event, User $cancelledBy): Collection
+    private function peopleToTell(Event $event, User $cancelledBy, CarbonInterface $now): Collection
     {
         $eventId = $event->getKey();
 
@@ -112,6 +119,7 @@ class CancelEvent
                 ->orWhereIn('id', EventInvite::query()
                     ->where('event_id', $eventId)
                     ->where('role', EventInviteRole::Captain)
+                    ->where('expires_at', '>', $now)
                     ->select('user_id')))
             ->whereKeyNot($cancelledBy->getKey())
             ->get();

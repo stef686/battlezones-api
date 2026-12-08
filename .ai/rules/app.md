@@ -15,3 +15,6 @@ Setting a password is what claiming means, whichever route it arrives by: run `A
 
 ## Attendees are deleted through DeleteAttendee, Filament included
 `App\Actions\Events\DeleteAttendee` holds the never-paired check, the Avatar clean-up after commit, telling the Attendee's Players (`RemovedFromEventNotification`, after commit, actor excluded, Published and Active only), and whatever else a delete must do. It takes the acting User; Filament passes the signed-in admin. Every path that removes an Attendee calls it — the API controller and both Filament deletes in `AttendeesRelationManager` (`->using()`, catching its `ValidationException` as a failure notification). Never call `$attendee->delete()` directly, or a paired Attendee vanishes from its opponents' Games.
+
+## Events are cancelled through CancelEvent, Filament included
+`App\Actions\Events\CancelEvent` sets `cancelled_at`, closes every Poll and tells everyone with a stake. The Filament EditEvent page sends a move into Cancelled through it (`handleRecordUpdate`), before saving the rest, so a refused cancel saves nothing. Never write `status = Cancelled` directly.

@@ -25,6 +25,7 @@ use App\Models\Game;
 use App\Models\GameSystem;
 use App\Models\Round;
 use App\Models\User;
+use App\Notifications\Events\EventCancelledNotification;
 use App\Notifications\Events\RemovedFromEventNotification;
 use App\Services\UploadStorage;
 use Filament\Actions\AttachAction;
@@ -139,6 +140,38 @@ test('can edit an event', function () {
         'slug' => $newData->slug,
         'status' => EventStatus::Published->value,
     ]);
+});
+
+test('cancelling an event in the admin panel goes through the cancel, so its players are told', function () {
+    $event = Event::factory()->published()->create();
+    $player = User::factory()->create();
+    EventAttendee::factory()->for($event)->withMember($player)->create();
+    Notifications::fake();
+
+    Livewire::test(EditEvent::class, ['record' => $event->slug])
+        ->fillForm(['name' => 'Renamed in passing', 'status' => EventStatus::Cancelled->value])
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified();
+
+    $event->refresh();
+    expect($event->status)->toBe(EventStatus::Cancelled)
+        ->and($event->cancelled_at)->not->toBeNull()
+        ->and($event->name)->toBe('Renamed in passing');
+    Notifications::assertSentTo($player, EventCancelledNotification::class);
+});
+
+test('a draft cannot be cancelled in the admin panel, and nothing is saved', function () {
+    $event = Event::factory()->draft()->create(['name' => 'Unchanged']);
+
+    Livewire::test(EditEvent::class, ['record' => $event->slug])
+        ->fillForm(['name' => 'Renamed', 'status' => EventStatus::Cancelled->value])
+        ->call('save')
+        ->assertHasFormErrors(['status']);
+
+    expect($event->refresh())
+        ->status->toBe(EventStatus::Draft)
+        ->name->toBe('Unchanged');
 });
 
 test('can delete an event', function () {
