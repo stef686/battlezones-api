@@ -11,11 +11,16 @@ import type { RoundDetail } from '@/api/rounds';
  * is, and all of them can be refused because the Round changed underneath the
  * screen. Both halves are written once here, so a fourth action cannot forget
  * either.
+ *
+ * Each takes the id of the Round the request was made about, read before the
+ * request went out. The Round screen is reused as the Organiser moves between
+ * Rounds, so reading the screen's Round after the await could write one
+ * Round's answer over another's.
  */
-export function useDraftRoundWrites(eventSlug: MaybeRefOrGetter<string>, roundId: MaybeRefOrGetter<number>) {
+export function useDraftRoundWrites(eventSlug: MaybeRefOrGetter<string>) {
     const queryClient = useQueryClient();
 
-    const roundKey = () => keys.round(toValue(eventSlug), toValue(roundId));
+    const roundKey = (roundId: number) => keys.round(toValue(eventSlug), roundId);
 
     /**
      * Put the Round the API answered with on screen.
@@ -25,9 +30,9 @@ export function useDraftRoundWrites(eventSlug: MaybeRefOrGetter<string>, roundId
      * this and put back the Pairing just replaced, which the Organiser could
      * then publish without ever having seen it.
      */
-    async function replaceRound(round: RoundDetail): Promise<void> {
-        await queryClient.cancelQueries({ queryKey: roundKey(), exact: true });
-        queryClient.setQueryData(roundKey(), round);
+    async function replaceRound(roundId: number, round: RoundDetail): Promise<void> {
+        await queryClient.cancelQueries({ queryKey: roundKey(roundId), exact: true });
+        queryClient.setQueryData(roundKey(roundId), round);
     }
 
     /**
@@ -36,9 +41,9 @@ export function useDraftRoundWrites(eventSlug: MaybeRefOrGetter<string>, roundId
      * it, or results came in), and controls for a Draft it no longer is can
      * only be refused again.
      */
-    async function rereadRound(): Promise<void> {
+    async function rereadRound(roundId: number): Promise<void> {
         await Promise.all([
-            queryClient.invalidateQueries({ queryKey: roundKey(), exact: true }),
+            queryClient.invalidateQueries({ queryKey: roundKey(roundId), exact: true }),
             queryClient.invalidateQueries({ queryKey: keys.rounds(toValue(eventSlug)), exact: true }),
         ]);
     }

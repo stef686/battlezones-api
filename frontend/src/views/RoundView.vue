@@ -74,7 +74,10 @@ const mayChange = computed(() => organiserMayChange(event.value));
  * from the very list they are reviewing — search included, to find one team
  * in a large field.
  */
-const swap = useOpponentSwap(() => props.eventSlug, roundId);
+/** A publish or a pairing again on its way, which the picking waits for. */
+const actionsWriting = ref(false);
+
+const swap = useOpponentSwap(() => props.eventSlug, roundId, actionsWriting);
 
 const swapping = computed({
   get: () => swap.active.value,
@@ -89,6 +92,10 @@ watch(() => [roundId.value, round.value?.status, mayChange.value], () => {
   }
 });
 
+// Pairing again replaces the Games, so a pick can point at one that is gone.
+// A swap clears its own pick; this catches every other way the Games change.
+watch(() => round.value?.games, () => swap.cancel());
+
 /** A tap on a card picks it while swapping, and opens the Game otherwise. */
 function cardAttributes(pairing: Pairing): Record<string, unknown> {
   if (swap.active.value) {
@@ -96,7 +103,7 @@ function cardAttributes(pairing: Pairing): Record<string, unknown> {
       type: 'button',
       'data-testid': `select-game-${pairing.id}`,
       'aria-pressed': swap.selected.value === pairing.id,
-      disabled: swap.sending.value,
+      disabled: swap.sending.value || actionsWriting.value,
       onClick: () => swap.pick(pairing.id),
     };
   }
@@ -257,9 +264,11 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
       <DraftRoundActions
         v-if="mayChange && round.status === 'draft'"
         v-model:swapping="swapping"
+        v-model:writing="actionsWriting"
         :event-slug="props.eventSlug"
         :round="round"
         :swappable="event?.pairing_format !== 'round_robin'"
+        :swap-sending="swap.sending.value"
       />
 
       <!-- The placeholder carries what a label and a hint used to, because
@@ -324,10 +333,10 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
           <component
             :is="swap.active.value ? 'button' : RouterLink"
             v-bind="cardAttributes(pairing)"
-            class="block w-full rounded-lg text-left focus:outline-hidden focus-visible:bg-background-1"
+            class="block w-full rounded-lg text-left transition-colors focus:outline-hidden focus-visible:bg-background-1"
             :class="{
               'ring-2 ring-primary': swap.active.value && swap.selected.value === pairing.id,
-              'bg-surface transition-colors': swap.changed.value.includes(pairing.id),
+              'bg-surface': swap.changed.value.includes(pairing.id),
             }"
           >
             <!-- The table number leads, because it is what somebody crossing a

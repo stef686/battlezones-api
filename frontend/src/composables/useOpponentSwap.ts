@@ -18,10 +18,17 @@ const HIGHLIGHT_MS = 1500;
  *
  * A refusal clears the pick, says why, and reads the Round again in case it
  * is no longer a Draft.
+ *
+ * `locked` holds the picking while another write to the Round (a publish, a
+ * pairing again) is on its way, so the two cannot race.
  */
-export function useOpponentSwap(eventSlug: MaybeRefOrGetter<string>, roundId: MaybeRefOrGetter<number>) {
+export function useOpponentSwap(
+    eventSlug: MaybeRefOrGetter<string>,
+    roundId: MaybeRefOrGetter<number>,
+    locked: MaybeRefOrGetter<boolean>,
+) {
     const client = useApiClient();
-    const { replaceRound, rereadRound } = useDraftRoundWrites(eventSlug, roundId);
+    const { replaceRound, rereadRound } = useDraftRoundWrites(eventSlug);
 
     /** Whether a tap on a Game picks it rather than opening it. */
     const active = ref(false);
@@ -48,7 +55,7 @@ export function useOpponentSwap(eventSlug: MaybeRefOrGetter<string>, roundId: Ma
     }
 
     async function pick(gameId: number): Promise<void> {
-        if (sending.value) {
+        if (sending.value || toValue(locked)) {
             return;
         }
 
@@ -61,15 +68,17 @@ export function useOpponentSwap(eventSlug: MaybeRefOrGetter<string>, roundId: Ma
         }
 
         const pair: [number, number] = [selected.value, gameId];
+        // Taken now: the Organiser may have moved to another Round by the time it answers.
+        const round = toValue(roundId);
 
         sending.value = true;
 
         try {
-            await replaceRound(await swapPairings(client, toValue(eventSlug), toValue(roundId), pair));
+            await replaceRound(round, await swapPairings(client, toValue(eventSlug), round, pair));
             mark(pair);
         } catch (caught) {
             problem.value = caught instanceof ApiError ? caught.message : 'Those games could not be swapped.';
-            await rereadRound();
+            await rereadRound(round);
         } finally {
             selected.value = null;
             sending.value = false;

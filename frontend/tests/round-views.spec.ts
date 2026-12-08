@@ -1082,6 +1082,8 @@ describe('an organiser reviewing a draft round', () => {
             }),
         });
 
+        const REPAIRED_ONE_GAME = draftRound({ games: [{ ...draftRound().data.games[2], id: 40 }] });
+
         function routes(swap: { status: number; body?: unknown }) {
             return {
                 [SWAP]: swap,
@@ -1196,6 +1198,122 @@ describe('an organiser reviewing a draft round', () => {
             expect(view.get('[data-testid="select-game-18"]').attributes('aria-pressed')).toBe('false');
             expect(view.get('[data-testid="pairing-19"]').text()).toContain('The Warmaster\'s Own');
             expect(reads()).toBeGreaterThan(before);
+        });
+
+        /** A fetch whose swap answers only when told to; everything else answers at once. */
+        function slowSwap(swapBody: unknown = SWAPPED, regenerateBody: unknown = null) {
+            let answerSwap: (() => void) | null = null;
+            let answerPublish: (() => void) | null = null;
+
+            const fetch = vi.fn((url: string) => {
+                const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
+                const respond = (body: unknown) => ({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
+
+                if (path.endsWith('/rounds/4/swap')) {
+                    return new Promise((resolve) => {
+                        answerSwap = () => resolve(respond(swapBody));
+                    });
+                }
+
+                if (path.endsWith('/rounds/4/publish')) {
+                    return new Promise((resolve) => {
+                        answerPublish = () => resolve(respond(draftRound({ status: 'live' })));
+                    });
+                }
+
+                if (path.endsWith('/rounds/4/regenerate')) {
+                    return Promise.resolve(respond(regenerateBody));
+                }
+
+                const body = path.endsWith('/rounds/3')
+                    ? { data: { ...ROUND.data, id: 3, number: 1, name: 'Round 1' } }
+                    : path.endsWith('/rounds/4')
+                        ? draftRound()
+                        : path.endsWith('/rounds') ? DRAFT_ROUNDS : path.endsWith('/pulse') ? PULSE : organiserEvent();
+
+                return Promise.resolve(respond(body));
+            });
+
+            vi.stubGlobal('fetch', fetch);
+
+            return { fetch, answerSwap: () => answerSwap!(), answerPublish: () => answerPublish!() };
+        }
+
+        it('writes a swap to the round it was made on, even after moving to another', async () => {
+            const { answerSwap } = slowSwap();
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await flushPromises();
+
+            await (view as unknown as { setProps: (props: Record<string, unknown>) => Promise<void> }).setProps({ eventSlug: EVENT_SLUG, roundId: '3' });
+            await flushPromises();
+
+            answerSwap();
+            await flushPromises();
+
+            const other = queryClient.getQueryData<{ id: number; status: string }>(keys.round(EVENT_SLUG, 3));
+            expect(other?.id).toBe(3);
+            expect(other?.status).toBe('live');
+            expect(queryClient.getQueryData<{ games: { id: number; attendees: { name: string }[] }[] }>(keys.round(EVENT_SLUG, 4))
+                ?.games.find((game) => game.id === 19)?.attendees.map((attendee) => attendee.name)).toContain('Also First Table');
+        });
+
+        it('holds publish and pair again while a swap is on its way', async () => {
+            const { answerSwap } = slowSwap();
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await flushPromises();
+
+            expect(view.get('[data-testid="publish-round"]').attributes('disabled')).toBeDefined();
+            expect(view.get('[data-testid="pair-again"]').attributes('disabled')).toBeDefined();
+
+            answerSwap();
+            await flushPromises();
+
+            expect(view.get('[data-testid="publish-round"]').attributes('disabled')).toBeUndefined();
+        });
+
+        it('holds the picking while the round is being published', async () => {
+            const { fetch, answerPublish } = slowSwap();
+            const view = await swapMode();
+
+            await view.get('[data-testid="publish-round"]').trigger('click');
+            await view.get('[data-testid="publish-round-confirm-confirm"]').trigger('click');
+            await flushPromises();
+
+            expect(view.get('[data-testid="select-game-18"]').attributes('disabled')).toBeDefined();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="select-game-19"]').trigger('click');
+            await flushPromises();
+
+            expect(swapCalls(fetch)).toHaveLength(0);
+
+            answerPublish();
+            await flushPromises();
+        });
+
+        it('lets go of a pick once the round is paired again, since its games are gone', async () => {
+            slowSwap(SWAPPED, REPAIRED_ONE_GAME);
+            const view = await swapMode();
+
+            await view.get('[data-testid="select-game-18"]').trigger('click');
+            await view.get('[data-testid="pair-again"]').trigger('click');
+            await view.get('[data-testid="pair-again-confirm-confirm"]').trigger('click');
+            await flushPromises();
+
+            expect(view.get('[data-testid="swap-bar"]').text()).toContain('Pick two games to swap opponents');
+        });
+
+        it('fades the mark on a swapped game rather than snapping it off', async () => {
+            stubApi(routes({ status: 200, body: SWAPPED }));
+            const view = await swapMode();
+
+            expect(view.get('[data-testid="select-game-18"]').classes()).toContain('transition-colors');
         });
 
         it('is not offered in a round robin, which follows its schedule', async () => {
