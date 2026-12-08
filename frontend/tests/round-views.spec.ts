@@ -956,3 +956,184 @@ describe('a Player who disagrees with the result', () => {
         expect(view.get('[data-testid="result-corrected"]').text()).toContain('Rogal Dorn');
     });
 });
+
+describe('an organiser reviewing a draft round', () => {
+    const DRAFT_ROUNDS = {
+        data: [
+            { id: 3, number: 1, name: 'Round 1', status: 'live', is_current: true },
+            { id: 4, number: 2, name: null, status: 'draft', is_current: false },
+        ],
+    };
+
+    function draftRound(overrides: Record<string, unknown> = {}) {
+        return {
+            data: {
+                ...ROUND.data,
+                status: 'draft',
+                games: ROUND.data.games.map((game) => ({ ...game, result: { submitted_at: null, is_flagged: false }, is_rematch: game.id === 19 })),
+                ...overrides,
+            },
+        };
+    }
+
+    function organiserEvent(status = 'active') {
+        const body = eventBody(status);
+
+        return {
+            data: {
+                ...body.data,
+                viewer: {
+                    is_organiser: true,
+                    is_lead_organiser: true,
+                    is_attendee: false,
+                    attendee_id: null,
+                    permissions: { organise: true, register: false, manage_organisers: true },
+                },
+            },
+        };
+    }
+
+    beforeEach(async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4`);
+    });
+
+    it('sees what the round holds before publishing it', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: draftRound() },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: DRAFT_ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+        });
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.get('[data-testid="draft-summary"]').text()).toBe('2 games · 1 bye · 1 rematch');
+        expect(view.get('[data-testid="publish-round"]').text()).toBe('Publish Round 2');
+    });
+
+    it('publishes it after asking, and stays on the round now it is live', async () => {
+        let published = false;
+        const live = () => draftRound({ status: published ? 'live' : 'draft' });
+        const fetch = vi.fn((url: string, init?: RequestInit) => {
+            const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
+            const method = (init?.method ?? 'GET').toUpperCase();
+
+            if (method === 'POST' && path.endsWith('/rounds/4/publish')) {
+                published = true;
+            }
+
+            const body = path.endsWith('/rounds/4') || path.endsWith('/rounds/4/publish')
+                ? live()
+                : path.endsWith('/rounds')
+                    ? { data: DRAFT_ROUNDS.data.map((round) => ({ ...round, status: published ? 'live' : round.status })) }
+                    : path.endsWith('/pulse') ? PULSE : organiserEvent();
+
+            return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
+        });
+
+        vi.stubGlobal('fetch', fetch);
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="publish-round"]').trigger('click');
+
+        const dialog = view.get('[data-testid="publish-round-confirm"]');
+        expect(dialog.get('h2').text()).toBe('Publish Round 2?');
+        expect(dialog.text()).toContain('Players see their pairings and are told now.');
+
+        const reads = (suffix: string) => fetch.mock.calls
+            .filter(([url, init]) => String(url).split('?')[0]?.endsWith(suffix) && (init?.method ?? 'GET') === 'GET').length;
+        const before = { rounds: reads('/rounds'), event: reads(`/events/${EVENT_SLUG}`) };
+
+        await view.get('[data-testid="publish-round-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/rounds/4/publish') && init?.method === 'POST')).toBe(true);
+        expect(router.currentRoute.value.params.roundId).toBe('4');
+        expect(view.find('[data-testid="draft-badge"]').exists()).toBe(false);
+        expect(view.find('[data-testid="draft-actions"]').exists()).toBe(false);
+        expect(reads('/rounds')).toBeGreaterThan(before.rounds);
+        expect(reads(`/events/${EVENT_SLUG}`)).toBeGreaterThan(before.event);
+    });
+
+    it('does nothing when the organiser thinks better of it', async () => {
+        const fetch = stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: draftRound() },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: DRAFT_ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+        });
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="publish-round"]').trigger('click');
+        await view.get('[data-testid="publish-round-confirm-cancel"]').trigger('click');
+        await flushPromises();
+
+        expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        expect(view.find('[data-testid="draft-badge"]').exists()).toBe(true);
+    });
+
+    it('shows the refusal when the api will not publish it', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds/4/publish`]: {
+                status: 422,
+                body: { message: 'The field has changed since Round 2 was paired. Pair it again before publishing.' },
+            },
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: draftRound() },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: DRAFT_ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+        });
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="publish-round"]').trigger('click');
+        await view.get('[data-testid="publish-round-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        expect(view.get('[data-testid="draft-actions-problem"]').text())
+            .toContain('The field has changed since Round 2 was paired.');
+        expect(view.find('[data-testid="draft-badge"]').exists()).toBe(true);
+    });
+
+    it('leaves rematches out of the summary when there are none', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: {
+                status: 200,
+                body: draftRound({ games: ROUND.data.games.filter((game) => !game.is_bye).map((game) => ({ ...game, is_rematch: false })) }),
+            },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: DRAFT_ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+        });
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.get('[data-testid="draft-summary"]').text()).toBe('2 games \u00b7 0 byes');
+    });
+
+    it.each([
+        ['on a live round', 'live', 'active', true],
+        ['on a cancelled event', 'draft', 'cancelled', true],
+        ['to a reader who does not run the event', 'draft', 'active', false],
+    ])('offers nothing %s', async (_case, roundStatus, eventStatus, organises) => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: draftRound({ status: roundStatus }) },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: DRAFT_ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organises ? organiserEvent(eventStatus) : eventBody(eventStatus) },
+        });
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="pairings"]').exists()).toBe(true);
+        expect(view.find('[data-testid="draft-actions"]').exists()).toBe(false);
+    });
+});
