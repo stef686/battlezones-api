@@ -135,7 +135,16 @@ class GenerateRoundPairings
         $scoreGroups = $this->scoreGroups($ranked, $rankingScoreTypes->first(), $totals);
         $previousOpponents = $this->previousOpponents($event);
 
-        [$sideA, $sideB, $byes] = $this->divide($event, $ranked, $this->attendeesGivenByes($event));
+        // Pairing reads a rank order that is the same every time, but the Bye
+        // goes by chance among those tied for lowest placed, so in Round 1 it
+        // is not always the latest entry's.
+        $byes = $this->byes(
+            $event,
+            $this->inStandingsOrder($ranked, $rankingScoreTypes, $totals, tiesByChance: true),
+            $this->attendeesGivenByes($event),
+        );
+
+        [$sideA, $sideB] = $this->divide($event, $ranked, $byes);
 
         $assignment = $this->matcher->solve(
             $this->costMatrix($sideA, $sideB, $scoreGroups, $previousOpponents, $ranked->count())
@@ -506,6 +515,20 @@ class GenerateRoundPairings
         // count for everyone it already played, which the totals carry.
         $attendees = $event->attendees()->whereNull('dropped_at')->orderBy('id')->sharedLock()->get();
 
+        return $this->inStandingsOrder($attendees, $rankingScoreTypes, $totals, $tiesByChance);
+    }
+
+    /**
+     * $attendees in Standings order, ties broken by id or, where
+     * $tiesByChance, by chance.
+     *
+     * @param  Collection<int, EventAttendee>  $attendees
+     * @param  Collection<int, EventScoreType>  $rankingScoreTypes
+     * @param  array<int, array<int, float>>  $totals
+     * @return Collection<int, EventAttendee>
+     */
+    private function inStandingsOrder(Collection $attendees, Collection $rankingScoreTypes, array $totals, bool $tiesByChance): Collection
+    {
         if ($tiesByChance) {
             $attendees = $attendees->shuffle()->values();
         }
@@ -650,29 +673,26 @@ class GenerateRoundPairings
     }
 
     /**
-     * Divide the field into the two sides of the matching, sitting out however
-     * many Attendees the sides differ by.
+     * Divide the field, less those sitting out on $byes, into the two sides
+     * of the matching, each in rank order.
      *
      * @param  Collection<int, EventAttendee>  $ranked
-     * @param  array<int, true>  $alreadyGivenByes
-     * @return array{Collection<int, EventAttendee>, Collection<int, EventAttendee>, list<EventAttendee>}
+     * @param  list<EventAttendee>  $byes
+     * @return array{Collection<int, EventAttendee>, Collection<int, EventAttendee>}
      */
-    private function divide(Event $event, Collection $ranked, array $alreadyGivenByes): array
+    private function divide(Event $event, Collection $ranked, array $byes): array
     {
-        $byes = $this->byes($event, $ranked, $alreadyGivenByes);
-
         if ($event->settings->requiresOpposedAllegiance) {
             return [
                 $this->withoutByes($ranked->where('allegiance', Allegiance::Loyalist)->values(), $byes),
                 $this->withoutByes($ranked->where('allegiance', Allegiance::Traitor)->values(), $byes),
-                $byes,
             ];
         }
 
         $playing = $this->withoutByes($ranked, $byes);
         $half = intdiv($playing->count(), 2);
 
-        return [$playing->take($half)->values(), $playing->skip($half)->values(), $byes];
+        return [$playing->take($half)->values(), $playing->skip($half)->values()];
     }
 
     /**

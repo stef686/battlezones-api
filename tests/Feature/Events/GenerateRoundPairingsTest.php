@@ -146,17 +146,49 @@ test('a rematch is permitted once the field has no alternative', function () {
         ]);
 });
 
-test('the bye goes to the lowest-ranked attendee of the majority allegiance', function () {
+test('in round 1 the bye goes to anyone in an odd field, by chance', function () {
+    $event = pairableEvent();
+    attendeesFor($event, 5);
+
+    $byeHolders = drawRepeatedly($event, fn (Round $round): int => byeHoldersIn($round)[0]);
+
+    expect(count(array_unique($byeHolders)))->toBeGreaterThan(1);
+});
+
+test('the bye goes by chance to one of those tied for lowest placed who have not had one', function () {
+    $event = pairableEvent();
+    [$a, $b, $c, $d, $e] = attendeesFor($event, 5)->all();
+
+    // a and c win; b and d lose on the same score; e has had the Bye.
+    playRound($event, 1, [[$a, 20, $b, 10], [$c, 20, $d, 10]], [$e]);
+
+    $byeHolders = drawRepeatedly($event, fn (Round $round): int => byeHoldersIn($round)[0]);
+
+    expect(collect($byeHolders)->unique()->sort()->values()->all())->toBe([$b->id, $d->id]);
+});
+
+test('nobody has a second bye until everyone has had one', function () {
+    $event = pairableEvent();
+    [$a, $b, $c] = attendeesFor($event, 3)->all();
+
+    // c is the only one not to have had a Bye, though it leads the field.
+    playRound($event, 1, [[$c, 20, $b, 10]], [$a]);
+    playRound($event, 2, [[$c, 20, $a, 10]], [$b]);
+
+    $byeHolders = drawRepeatedly($event, fn (Round $round): int => byeHoldersIn($round)[0]);
+
+    expect(array_unique($byeHolders))->toBe([$c->id]);
+});
+
+test('the bye goes by chance to one of the majority allegiance', function () {
     $event = pairableEvent(['requires_opposed_allegiance' => true]);
-    [, , $l3] = attendeesFor($event, 3, Allegiance::Loyalist)->all();
+    $loyalists = attendeesFor($event, 3, Allegiance::Loyalist);
     attendeesFor($event, 2, Allegiance::Traitor);
 
-    $round = generatePairings($event);
-    $bye = $round->games()->where('is_bye', true)->with('attendees')->sole();
+    $byeHolders = collect(drawRepeatedly($event, fn (Round $round): int => byeHoldersIn($round)[0]))->unique();
 
-    expect($round->games()->count())->toBe(3)
-        ->and($bye->attendees->pluck('id')->all())->toBe([$l3->id])
-        ->and($bye->table_number)->toBeNull();
+    expect($byeHolders->count())->toBeGreaterThan(1)
+        ->and($byeHolders->diff($loyalists->pluck('id'))->all())->toBe([]);
 });
 
 test('the bye skips an attendee who has already had one', function () {

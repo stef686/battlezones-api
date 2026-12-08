@@ -8,6 +8,7 @@ use App\Models\EventScheduleBlock;
 use App\Models\Game;
 use App\Models\GameScore;
 use App\Models\Round;
+use Illuminate\Support\Collection;
 
 /**
  * @return array{0: Event, 1: Round}
@@ -78,22 +79,38 @@ test('the old pairing is not counted as previous opponents', function () {
 
 test('the old bye is not counted as already given, nor its match points kept', function () {
     [$event, $round] = draftRoundOf(attendees: 3);
-    $byeHolder = $round->games()->where('is_bye', true)->sole()->attendees()->sole();
+    $organiser = organiserOf($event);
 
-    $this->actingAs(organiserOf($event))
-        ->postJson(regenerateRoute($event, $round))
-        ->assertSuccessful();
+    // The Bye goes by chance among the level field. Had the old Bye counted
+    // as given, Pair again could never hand it to the same Attendee twice
+    // running; by chance, one in three draws does. Over this many draws the
+    // odds of never seeing it are well under one in a billion.
+    $byeHolders = [];
 
-    $bye = $round->games()->where('is_bye', true)->sole();
+    for ($draw = 0; $draw < RANDOM_DRAWS * 2; $draw++) {
+        $this->actingAs($organiser)
+            ->postJson(regenerateRoute($event, $round))
+            ->assertSuccessful();
 
-    expect($bye->attendees()->sole()->id)->toBe($byeHolder->id)
-        ->and(GameScore::query()->where('event_attendee_id', $byeHolder->id)->count())->toBe(1);
+        $byeHolder = $round->games()->where('is_bye', true)->sole()->attendees()->sole();
+        $byeHolders[] = $byeHolder->id;
+
+        expect(GameScore::query()->where('event_attendee_id', $byeHolder->id)->count())->toBe(1);
+    }
+
+    $keptTheBye = collect($byeHolders)->sliding(2)->contains(fn (Collection $pair): bool => $pair->first() === $pair->last());
+
+    expect($keptTheBye)->toBeTrue();
 });
 
 test('the bye can move, taking its match points with it', function () {
     [$event, $round] = draftRoundOf(attendees: 3);
     $oldByeHolder = $round->games()->where('is_bye', true)->sole()->attendees()->sole();
-    EventAttendee::factory()->count(2)->for($event)->withMember()->create();
+
+    // The Bye goes by chance among the level field, so its holder drops out
+    // and a newcomer keeps the field odd: the Bye has to go elsewhere.
+    $oldByeHolder->forceFill(['dropped_at' => now()])->save();
+    EventAttendee::factory()->for($event)->withMember()->create();
 
     $this->actingAs(organiserOf($event))
         ->postJson(regenerateRoute($event, $round))

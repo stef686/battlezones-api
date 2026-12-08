@@ -1,6 +1,5 @@
 <?php
 
-use App\Actions\Events\GenerateRoundPairings;
 use App\Actions\Events\StoreGameScores;
 use App\Enums\Allegiance;
 use App\Enums\PairingFormat;
@@ -11,13 +10,6 @@ use App\Models\EventAttendee;
 use App\Models\Round;
 use App\Services\RoundRobinSchedule;
 use Illuminate\Database\Eloquent\Collection;
-
-/**
- * Pairing by chance can only be shown by pairing often: each test draws a
- * Round this many times. Where a claim is that something can happen, the
- * odds of never seeing it in this many draws are well under one in a billion.
- */
-const RANDOM_DRAWS = 30;
 
 /**
  * A Random Event ranked on Match Points, then Victory Points.
@@ -69,27 +61,6 @@ function playRandomRound(Event $event, int $number, array $results, array $byes 
     }
 
     return $round;
-}
-
-/**
- * Pair the next Round, then pair it again $draws − 1 times, collecting what
- * each draw gave.
- *
- * @template T
- *
- * @param  Closure(Round): T  $read
- * @return list<T>
- */
-function drawRepeatedly(Event $event, Closure $read, int $draws = RANDOM_DRAWS): array
-{
-    $round = generatePairings($event);
-    $seen = [$read($round)];
-
-    for ($draw = 1; $draw < $draws; $draw++) {
-        $seen[] = $read(app(GenerateRoundPairings::class)->regenerate($round));
-    }
-
-    return $seen;
 }
 
 test('a random event pairs without regard to standings', function () {
@@ -210,15 +181,6 @@ test('pairing a draft round again draws afresh', function () {
 
     expect(count(array_unique($draws, SORT_REGULAR)))->toBeGreaterThan(1);
 });
-
-/**
- * @return list<int> the ids of the Attendees given a Bye in the Round
- */
-function byeHoldersIn(Round $round): array
-{
-    return $round->games()->where('is_bye', true)->with('attendees')->get()
-        ->flatMap->attendees->pluck('id')->values()->all();
-}
 
 test('in round 1 the bye goes to anyone in the field, by chance', function () {
     $event = randomEvent();
