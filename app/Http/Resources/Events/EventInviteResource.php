@@ -12,6 +12,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
 class EventInviteResource extends JsonResource
 {
     /**
+     * `sent_at` is when the Invite last went out: sending again renews the one
+     * Invite in place, so it is the latest send, not the first.
+     *
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
@@ -32,7 +35,9 @@ class EventInviteResource extends JsonResource
                 'starts_at' => $invite->event->starts_at,
                 'ends_at' => $invite->event->ends_at,
             ]),
+            'sent_at' => $invite->updated_at?->toIso8601ZuluString(),
             'expires_at' => $invite->expires_at,
+            'has_expired' => $invite->hasExpired(),
             'revoked_at' => $invite->revoked_at,
         ];
     }

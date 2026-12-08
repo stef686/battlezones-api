@@ -28,6 +28,8 @@ export const keys = {
     myGame: (slug: string) => ['events', slug, 'my-game'] as const,
     scoreTypes: (slug: string) => ['events', slug, 'score-types'] as const,
     flags: (slug: string) => ['events', slug, 'flags'] as const,
+    /** The Captain Invites whose holder has not entered yet. Organisers only. */
+    invites: (slug: string) => ['events', slug, 'invites'] as const,
     polls: (slug: string) => ['events', slug, 'polls'] as const,
     pollCandidates: (slug: string, pollId: number) => ['events', slug, 'polls', pollId, 'candidates'] as const,
     pollResults: (slug: string, pollId: number) => ['events', slug, 'polls', pollId, 'results'] as const,

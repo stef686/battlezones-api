@@ -14,6 +14,7 @@ import AppButton from '@/components/AppButton.vue';
 import AppLinkRow from '@/components/AppLinkRow.vue';
 import InviteCaptainForm from '@/components/InviteCaptainForm.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
+import OutstandingInvites from '@/components/OutstandingInvites.vue';
 import PublishEventCard from '@/components/PublishEventCard.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
 import { useEventPulse } from '@/composables/useEventPulse';
@@ -336,6 +337,13 @@ const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : [
         :key="props.eventSlug"
         :event-slug="props.eventSlug"
         :is-draft="event.status === 'draft'"
+      />
+
+      <OutstandingInvites
+        v-if="mayInvite"
+        :key="`invites-${props.eventSlug}`"
+        :event-slug="props.eventSlug"
+        :time-zone="event.timezone"
       />
     </template>
   </main>

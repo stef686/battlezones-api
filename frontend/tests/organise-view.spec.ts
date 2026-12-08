@@ -70,10 +70,13 @@ const NOT_FOUND = { status: 404, body: { message: 'Not Found.' } };
 
 function stubApi(routes: Record<string, { status: number; body?: unknown }>) {
     const fetch = vi.fn((url: string, init?: RequestInit) => {
-        void init;
-
         const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
-        const match = Object.entries(routes).find(([pattern]) => path.endsWith(pattern));
+        const method = (init?.method ?? 'GET').toUpperCase();
+        const match = Object.entries(routes).find(([pattern]) => {
+            const [verb, endpoint] = /^[A-Z]+ /.test(pattern) ? pattern.split(' ') : [null, pattern];
+
+            return (verb === null || verb === method) && path.endsWith(String(endpoint));
+        });
         const { status, body } = match?.[1] ?? NOT_FOUND;
 
         return Promise.resolve({
@@ -648,7 +651,7 @@ describe('inviting a captain', () => {
 
     it('sends the invite to the address and name given, and says who it went to', async () => {
         const fetch = stubApi({
-            [INVITE_PATH]: { status: 201, body: inviteBody('Ada Lovelace') },
+            [`POST ${INVITE_PATH}`]: { status: 201, body: inviteBody('Ada Lovelace') },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
         });
 
@@ -660,7 +663,7 @@ describe('inviting a captain', () => {
         await view.get('[data-testid="invite-captain-form"]').trigger('submit');
         await flushPromises();
 
-        const sent = fetch.mock.calls.find(([url]) => String(url).endsWith(INVITE_PATH));
+        const sent = fetch.mock.calls.find(([url, init]) => String(url).endsWith(INVITE_PATH) && init?.method === 'POST');
         expect(sent?.[1]?.method).toBe('POST');
         expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ email: 'ada@example.com', name: 'Ada Lovelace' });
 
@@ -670,7 +673,7 @@ describe('inviting a captain', () => {
 
     it('names the address when no name was given, and sends none', async () => {
         const fetch = stubApi({
-            [INVITE_PATH]: { status: 201, body: inviteBody(null) },
+            [`POST ${INVITE_PATH}`]: { status: 201, body: inviteBody(null) },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
         });
 
@@ -681,14 +684,14 @@ describe('inviting a captain', () => {
         await view.get('[data-testid="invite-captain-form"]').trigger('submit');
         await flushPromises();
 
-        const sent = fetch.mock.calls.find(([url]) => String(url).endsWith(INVITE_PATH));
+        const sent = fetch.mock.calls.find(([url, init]) => String(url).endsWith(INVITE_PATH) && init?.method === 'POST');
         expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ email: 'ada@example.com' });
         expect(view.get('[data-testid="invite-captain-sent"]').text()).toBe('Invite sent to ada@example.com.');
     });
 
     it('puts an address the api refuses under the email field', async () => {
         stubApi({
-            [INVITE_PATH]: {
+            [`POST ${INVITE_PATH}`]: {
                 status: 422,
                 body: { message: 'The email field must be a valid email address.', errors: { email: ['The email field must be a valid email address.'] } },
             },
@@ -708,7 +711,7 @@ describe('inviting a captain', () => {
 
     it('says why a draft cannot invite anybody yet', async () => {
         stubApi({
-            [INVITE_PATH]: { status: 422, body: { message: 'Publish the event first.' } },
+            [`POST ${INVITE_PATH}`]: { status: 422, body: { message: 'Publish the event first.' } },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, status: 'draft' } } },
         });
 
@@ -724,7 +727,7 @@ describe('inviting a captain', () => {
 
     it('names the account the invite went to, which may not be the name typed', async () => {
         stubApi({
-            [INVITE_PATH]: { status: 201, body: inviteBody('Ada King') },
+            [`POST ${INVITE_PATH}`]: { status: 201, body: inviteBody('Ada King') },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
         });
 
@@ -765,7 +768,7 @@ describe('inviting a captain', () => {
         const OTHER_SLUG = 'another-event';
 
         stubApi({
-            [INVITE_PATH]: { status: 201, body: inviteBody(null) },
+            [`POST ${INVITE_PATH}`]: { status: 201, body: inviteBody(null) },
             [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
             [`/api/events/${OTHER_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, slug: OTHER_SLUG } } },
         });
@@ -800,3 +803,95 @@ describe('inviting a captain', () => {
         expect(view.find('[data-testid="invite-captain-form"]').exists()).toBe(false);
     });
 });
+
+describe('captains invited who have not entered', () => {
+    const INVITE_PATH = `/api/events/${EVENT_SLUG}/invites`;
+
+    function invite(overrides: Record<string, unknown> = {}) {
+        return {
+            id: 7,
+            role: 'captain',
+            email: 'ada@example.com',
+            name: 'Ada Lovelace',
+            is_claimed: false,
+            attendee_id: null,
+            sent_at: '2026-09-01T09:30:00Z',
+            expires_at: '2026-09-15T18:00:00Z',
+            has_expired: false,
+            revoked_at: null,
+            ...overrides,
+        };
+    }
+
+    it('lists each by name, or by address when unnamed, with when it went and whether it has expired', async () => {
+        stubApi({
+            [`GET ${INVITE_PATH}`]: {
+                status: 200,
+                body: { data: [invite(), invite({ id: 8, name: null, email: 'nameless@example.com', has_expired: true })] },
+            },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, timezone: 'Europe/London' } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        const named = view.get('[data-testid="outstanding-invite-7"]');
+        expect(named.text()).toContain('Ada Lovelace');
+        expect(named.text()).toContain('Sent');
+        expect(named.text()).toContain('10:30');
+        expect(named.find('[data-testid="outstanding-invite-expired-7"]').exists()).toBe(false);
+
+        const unnamed = view.get('[data-testid="outstanding-invite-8"]');
+        expect(unnamed.text()).toContain('nameless@example.com');
+        expect(unnamed.get('[data-testid="outstanding-invite-expired-8"]').text()).toBe('Expired');
+    });
+
+    it('sends an invite again to the same address, says so, and reads the list afresh', async () => {
+        let sentAt = '2026-09-01T09:30:00Z';
+        const fetch = vi.fn((url: string, init?: RequestInit) => {
+            const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
+            const method = (init?.method ?? 'GET').toUpperCase();
+            let body: unknown = { message: 'Not Found.' };
+            let status = 404;
+
+            if (path.endsWith(INVITE_PATH) && method === 'POST') {
+                sentAt = '2026-09-02T12:00:00Z';
+                [status, body] = [201, { data: invite({ sent_at: sentAt }) }];
+            } else if (path.endsWith(INVITE_PATH)) {
+                [status, body] = [200, { data: [invite({ sent_at: sentAt, has_expired: sentAt.startsWith('2026-09-01') })] }];
+            } else if (path.endsWith(`/api/events/${EVENT_SLUG}`)) {
+                [status, body] = [200, { data: { ...eventBody().data, timezone: 'Europe/London' } }];
+            }
+
+            return Promise.resolve({ ok: status < 300, status, headers: new Headers(), json: () => Promise.resolve(body) });
+        });
+        vi.stubGlobal('fetch', fetch);
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="outstanding-invite-expired-7"]').exists()).toBe(true);
+
+        await view.get('[data-testid="outstanding-invite-resend-7"]').trigger('click');
+        await flushPromises();
+
+        const sent = fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+        expect(JSON.parse(String((sent?.[1] as RequestInit).body))).toEqual({ email: 'ada@example.com' });
+        expect(view.get('[data-testid="outstanding-invite-resent"]').text()).toBe('Invite sent again to Ada Lovelace.');
+        expect(view.get('[data-testid="outstanding-invite-7"]').text()).toContain('13:00');
+        expect(view.find('[data-testid="outstanding-invite-expired-7"]').exists()).toBe(false);
+    });
+
+    it('lists nobody when every captain invited has entered', async () => {
+        stubApi({
+            [`GET ${INVITE_PATH}`]: { status: 200, body: { data: [] } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="outstanding-invites"]').exists()).toBe(false);
+    });
+});
+

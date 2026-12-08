@@ -958,7 +958,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List outstanding Captain Invites
+         * @description Organisers only. The Captains invited to this Event who have not entered yet, in the order they were first invited. Send one again through Invite a Captain with the same email.
+         */
+        get: operations["listOutstandingCaptainInvites"];
         put?: never;
         /**
          * Invite a Captain
@@ -4946,6 +4950,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never> | null;
+                };
+            };
+            /** @description The request carries no valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
+        };
+    };
+    listOutstandingCaptainInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The slug of the event. */
+                event_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: number;
+                            role?: string;
+                            email?: string;
+                            name?: string;
+                            is_claimed?: boolean;
+                            attendee_id?: string | null;
+                            sent_at?: string;
+                            expires_at?: string;
+                            has_expired?: boolean;
+                            revoked_at?: string | null;
+                        }[];
+                    };
                 };
             };
             /** @description The request carries no valid token. */
