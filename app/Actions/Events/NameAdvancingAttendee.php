@@ -5,6 +5,7 @@ namespace App\Actions\Events;
 use App\Enums\PairingFormat;
 use App\Exceptions\CannotNameAdvancingAttendee;
 use App\Models\Game;
+use App\Models\Round;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -19,16 +20,18 @@ use Illuminate\Support\Facades\DB;
 class NameAdvancingAttendee
 {
     /**
-     * Checked under the Game's row lock, so two Organisers naming at once
-     * land one after the other, and a next Round paired meanwhile is seen.
+     * Under the Game's Round row lock, which pairing the next Round and
+     * correcting a Result take too: two Organisers naming at once land one
+     * after the other, and the next Round is either paired before this reads
+     * (and the choice refused) or waits and pairs the Attendee named here.
      *
      * @throws CannotNameAdvancingAttendee
      */
     public function execute(Game $game, int $attendeeId): Game
     {
         return DB::transaction(function () use ($game, $attendeeId): Game {
+            $round = Round::query()->whereKey($game->round_id)->lockForUpdate()->firstOrFail();
             $game = Game::query()->whereKey($game->getKey())->lockForUpdate()->firstOrFail();
-            $round = $game->round;
             $event = $round->event;
 
             if ($event->pairing_format !== PairingFormat::Knockout) {

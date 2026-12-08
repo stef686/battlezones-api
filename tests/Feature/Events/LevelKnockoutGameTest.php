@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\CorrectGameResult;
 use App\Actions\Events\StoreGameScores;
 use App\Enums\EventStatus;
 use App\Enums\PairingFormat;
@@ -221,4 +222,29 @@ test('the attendee not named from a level game is knocked out, and may vote', fu
 
     expect($event->hasCompletedEveryRound($other))->toBeTrue()
         ->and($event->hasCompletedEveryRound($chosen))->toBeFalse();
+});
+
+test('a correction that decides the game clears a choice named since the game was read', function () {
+    [$event, , , $level] = knockoutWithALevelGame();
+    $readBeforeTheChoice = Game::query()->findOrFail($level->id);
+    Game::query()->whereKey($level->id)->update(['advancing_attendee_id' => $level->attendees[0]->id]);
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->sole();
+
+    app(CorrectGameResult::class)->execute($readBeforeTheChoice, [
+        $level->attendees[0]->id => [$victoryPoints->id => 10],
+        $level->attendees[1]->id => [$victoryPoints->id => 20],
+    ], organiserOf($event));
+
+    expect($level->fresh()->advancing_attendee_id)->toBeNull();
+});
+
+test('an attendee who has dropped cannot be named to go through', function () {
+    [$event, , , $level] = knockoutWithALevelGame();
+    $level->attendees[0]->forceFill(['dropped_at' => now()])->save();
+
+    $this->actingAs(organiserOf($event));
+    nameAdvancing($event, $level, $level->attendees[0]->id)
+        ->assertJsonValidationErrors(['attendee_id' => 'They have dropped, so they cannot go through.']);
+
+    expect($level->fresh()->advancing_attendee_id)->toBeNull();
 });

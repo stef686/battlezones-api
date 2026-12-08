@@ -211,7 +211,10 @@ class GenerateRoundPairings
             throw CannotGeneratePairings::knockoutHasAWinner();
         }
 
-        $previous = $event->rounds()->where('number', $roundNumber - 1)->sole()
+        // Under the previous Round's row lock, which naming who goes through
+        // and correcting a Result take too, so neither can change who went
+        // through between this reading it and the new Round committing.
+        $previous = $event->rounds()->where('number', $roundNumber - 1)->lockForUpdate()->sole()
             ->games()->with(['attendees', 'scores'])->get()->keyBy('bracket_slot');
 
         $rankingScoreTypes = $this->rankingScoreTypes($event);

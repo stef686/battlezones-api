@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Knuckles\Scribe\Attributes\Endpoint;
 use Knuckles\Scribe\Attributes\Group;
 use Knuckles\Scribe\Attributes\Response;
+use Knuckles\Scribe\Attributes\ResponseField;
 use Knuckles\Scribe\Attributes\UrlParam;
 
 #[Group('Events', 'APIs for Events')]
@@ -32,6 +33,7 @@ class ShowEventGameController extends Controller
             'is_flagged' => true,
             'flag' => ['reason' => 'The scores went in the wrong way round.', 'flagged_by' => ['id' => 14, 'name' => 'Alan Turing'], 'flagged_at' => '2026-09-12T14:20:00+00:00'],
         ],
+        'advancing' => ['attendee_id' => 9, 'needs_choice' => false, 'is_choice_open' => false],
         'attendees' => [[
             'id' => 9,
             'name' => 'Ada and Grace',
@@ -40,6 +42,10 @@ class ShowEventGameController extends Controller
             'scores' => ['match-points' => 3, 'victory-points' => 85],
         ]],
     ]])]
+    #[ResponseField('data.advancing', 'object', 'Who goes through from a Knockout Game. Null in any other format.', nullable: true)]
+    #[ResponseField('data.advancing.attendee_id', 'integer', 'The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice.', nullable: true)]
+    #[ResponseField('data.advancing.needs_choice', 'boolean', 'Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through.')]
+    #[ResponseField('data.advancing.is_choice_open', 'boolean', 'Whether that choice can still be made or changed: true until the next Round is paired.')]
     public function __invoke(Request $request, Event $event, Game $game): GameDetailResource
     {
         $viewer = $request->user('sanctum');

@@ -12,6 +12,7 @@ use Knuckles\Scribe\Attributes\Authenticated;
 use Knuckles\Scribe\Attributes\Endpoint;
 use Knuckles\Scribe\Attributes\Group;
 use Knuckles\Scribe\Attributes\Response;
+use Knuckles\Scribe\Attributes\ResponseField;
 use Knuckles\Scribe\Attributes\UrlParam;
 
 #[Group('Events', 'APIs for Events')]
@@ -46,6 +47,10 @@ class UpdateGameAdvancingController extends Controller
             'scores' => ['match-points' => 1, 'victory-points' => 70],
         ]],
     ]])]
+    #[ResponseField('data.advancing', 'object', 'Who goes through from a Knockout Game. Null in any other format.', nullable: true)]
+    #[ResponseField('data.advancing.attendee_id', 'integer', 'The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice.', nullable: true)]
+    #[ResponseField('data.advancing.needs_choice', 'boolean', 'Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through.')]
+    #[ResponseField('data.advancing.is_choice_open', 'boolean', 'Whether that choice can still be made or changed: true until the next Round is paired.')]
     #[Response(status: 422, content: ['message' => 'This game is not level, so its result already says who goes through.'], description: 'Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round has been paired; or the Attendee is not one of the two in the Game.')]
     public function __invoke(UpdateGameAdvancingRequest $request, Event $event, Game $game): GameDetailResource
     {
