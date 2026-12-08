@@ -100,6 +100,8 @@ export interface EventPlay {
     pairing_format: PairingFormat;
     round_count: string;
     requires_opposed_allegiance: boolean;
+    /** Read only for Random, and sent only then. On by default. */
+    avoids_rematches: boolean;
 }
 
 /** How a pairing format reads. */

@@ -824,6 +824,47 @@ describe('the pairing format on the format screen', () => {
         }
     });
 
+    it('lets a random event allow rematches at any time, sending only that', async () => {
+        const fetch = stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: {
+                status: 200,
+                body: eventBody(true, { pairing_format: 'random', avoids_rematches: true, pairing_format_is_fixed: true }),
+            },
+            [`PATCH /api/events/${EVENT_SLUG}`]: {
+                status: 200,
+                body: eventBody(true, { pairing_format: 'random', avoids_rematches: false, pairing_format_is_fixed: true }),
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        const toggle = view.get<HTMLInputElement>('[data-testid="format-avoids-rematches"]');
+        expect(toggle.element.checked).toBe(true);
+        expect(toggle.element.disabled).toBe(false);
+
+        await toggle.setValue(false);
+        await view.get('[data-testid="format-save"]').trigger('submit');
+        await flushPromises();
+
+        expect(patchBody(fetch)).toEqual({ settings: { avoids_rematches: false } });
+    });
+
+    it('offers whether to avoid rematches only while random is chosen', async () => {
+        stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, { avoids_rematches: true }) },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="format-avoids-rematches"]').exists()).toBe(false);
+
+        await view.get('[data-testid="format-pairing-format-random"]').setValue(true);
+
+        expect(view.find('[data-testid="format-avoids-rematches"]').exists()).toBe(true);
+    });
+
     it('shows the format read-only once a round has been paired, and says why', async () => {
         stubApi({
             [`GET /api/events/${EVENT_SLUG}`]: {

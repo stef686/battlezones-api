@@ -20,6 +20,7 @@ import AppButton from '@/components/AppButton.vue';
 import BackLink from '@/components/BackLink.vue';
 import EventShapeFields from '@/components/EventShapeFields.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
+import AvoidRematchesField from '@/components/AvoidRematchesField.vue';
 import PairingFormatField from '@/components/PairingFormatField.vue';
 import ScoreTypeListEditor from '@/components/ScoreTypeListEditor.vue';
 import {
@@ -134,6 +135,14 @@ const saved = ref<EventShape | null>(null);
 const pairingFormat = ref<PairingFormat | null>(null);
 const savedPairingFormat = ref<PairingFormat | null>(null);
 
+/**
+ * Changeable at any time, since it governs only Rounds paired from now on, but
+ * only for Random (ADR 0002 amendment), so it is offered while Random is the
+ * format chosen here, whether saved yet or not.
+ */
+const avoidsRematches = ref(true);
+const savedAvoidsRematches = ref(true);
+
 watch(event, (loaded) => {
   if (loaded === undefined) {
     return;
@@ -146,6 +155,8 @@ watch(event, (loaded) => {
     saved.value = formOf(loaded);
     pairingFormat.value = loaded.pairing_format;
     savedPairingFormat.value = loaded.pairing_format;
+    avoidsRematches.value = loaded.avoids_rematches;
+    savedAvoidsRematches.value = loaded.avoids_rematches;
   }
 }, { immediate: true });
 
@@ -176,6 +187,10 @@ const changes = computed<EventChanges>(() => {
     && pairingFormat.value !== null
     && pairingFormat.value !== savedPairingFormat.value) {
     changed.pairing_format = pairingFormat.value;
+  }
+
+  if (pairingFormat.value === 'random' && avoidsRematches.value !== savedAvoidsRematches.value) {
+    changed.settings = { avoids_rematches: avoidsRematches.value };
   }
 
   if (current.max_attendees !== original.max_attendees) {
@@ -220,6 +235,8 @@ async function save(): Promise<void> {
     form.value = formOf(updated);
     pairingFormat.value = updated.pairing_format;
     savedPairingFormat.value = updated.pairing_format;
+    avoidsRematches.value = updated.avoids_rematches;
+    savedAvoidsRematches.value = updated.avoids_rematches;
     done.value = true;
   } catch (caught) {
     if (caught instanceof ApiError && caught.kind === 'validation') {
@@ -288,6 +305,13 @@ async function save(): Promise<void> {
           :fixed-reason="pairingFormatFixedReason"
           :clears="pairingFormatClears"
           :errors="errors.pairing_format"
+        />
+
+        <AvoidRematchesField
+          v-if="pairingFormat === 'random'"
+          v-model="avoidsRematches"
+          testid="format-avoids-rematches"
+          :errors="errors['settings.avoids_rematches']"
         />
 
         <EventShapeFields

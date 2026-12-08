@@ -42,6 +42,7 @@ use Knuckles\Scribe\Attributes\BodyParam;
 #[BodyParam('settings', 'object', 'How the Event is played. Left out or null, it runs open-ended and Players need not pick a side.', required: false)]
 #[BodyParam('settings.round_count', 'integer', 'How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and Random, and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. Refused for a knockout, which runs as many Rounds as its field needs.', required: false, example: 5)]
 #[BodyParam('settings.requires_opposed_allegiance', 'boolean', 'Whether Players pick a side, and are paired against the other one. Refused for a knockout.', required: false, example: true)]
+#[BodyParam('settings.avoids_rematches', 'boolean', 'Whether a Random Event pairs without a Rematch while any pairing avoids one. Left out, it does. Refused for any other format.', required: false, example: true)]
 #[BodyParam('score_types', 'object[]', 'The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one.', required: true)]
 #[BodyParam('score_types[].name', 'string', 'What the column is called.', required: true, example: 'Match Points')]
 #[BodyParam('score_types[].abbreviation', 'string', 'The heading shown over the column. Left out or blank, the platform works one out from the name.', required: false, example: 'MP')]
@@ -63,6 +64,8 @@ class StoreEventRequest extends FormRequest
      * is refused rather than stored. The SPA holds the same ceiling.
      */
     public const MAX_ROUNDS = 20;
+
+    public const AVOIDS_REMATCHES_RANDOM_ONLY = 'Only a random event can choose whether to avoid rematches.';
 
     public function authorize(): bool
     {
@@ -96,7 +99,7 @@ class StoreEventRequest extends FormRequest
 
             // Only the settings the wizard asks for. Standings visibility is
             // a choice made once the Event is running, in Settings.
-            'settings' => ['sometimes', 'nullable', 'array:round_count,requires_opposed_allegiance'],
+            'settings' => ['sometimes', 'nullable', 'array:round_count,requires_opposed_allegiance,avoids_rematches'],
             // A Knockout runs ⌈log₂ N⌉ Rounds of whatever field it gets, so a
             // count set ahead of the field could only disagree with it.
             'settings.round_count' => ['nullable', 'integer', 'between:1,'.self::MAX_ROUNDS, 'prohibited_if:pairing_format,'.PairingFormat::Knockout->value],
@@ -105,6 +108,14 @@ class StoreEventRequest extends FormRequest
                 'sometimes',
                 'boolean',
                 'declined_if:pairing_format,'.PairingFormat::Knockout->value,
+            ],
+
+            // Swiss avoids Rematches by its nature, and a Round Robin or a
+            // Knockout cannot make one, so only Random has the choice.
+            'settings.avoids_rematches' => [
+                'sometimes',
+                'boolean',
+                'prohibited_unless:pairing_format,'.PairingFormat::Random->value,
             ],
 
             ...$this->scoreTypeSetRules(),
@@ -130,6 +141,7 @@ class StoreEventRequest extends FormRequest
             'pairing_format.Illuminate\\Validation\\Rules\\Enum' => 'Choose a pairing format that is available.',
             'settings.requires_opposed_allegiance.declined_if' => "A knockout can't oppose allegiances.",
             'settings.round_count.prohibited_if' => 'A knockout runs as many rounds as its field needs.',
+            'settings.avoids_rematches.prohibited_unless' => self::AVOIDS_REMATCHES_RANDOM_ONLY,
             'settings.round_count' => 'Use a whole number of rounds from 1 to '.self::MAX_ROUNDS.', or leave it empty.',
         ];
     }

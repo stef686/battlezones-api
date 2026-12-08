@@ -54,6 +54,9 @@ class EventResource extends JsonResource
             // how many people to ask for.
             'attendee_size' => $this->attendee_size,
             'requires_allegiance' => $this->settings->requiresOpposedAllegiance,
+            // Read only by a Random Event; sent for every Event, so the
+            // Format screen can show it the moment Random is chosen.
+            'avoids_rematches' => $this->settings->avoidsRematches,
             'registration_mode' => $this->registration_mode->value,
             'registration_closes_at' => $this->registration_closes_at?->toIso8601ZuluString(),
             // Present only where the caller counted, so the listing does not

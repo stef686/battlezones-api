@@ -391,3 +391,29 @@ test('a colour on create is held to the same six-digit hex as editing it', funct
 
     expect(Event::query()->count())->toBe(0);
 })->with(['c2410c', '#C2410C', '#c24', 'orange', '#c2410cff']);
+
+test('a random event is created avoiding rematches unless the organiser turns it off', function (array $settings, bool $expected) {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent([
+            'pairing_format' => 'random',
+            'settings' => $settings,
+        ]))
+        ->assertCreated()
+        ->assertJsonPath('data.avoids_rematches', $expected);
+
+    expect(Event::query()->sole()->settings->avoidsRematches)->toBe($expected);
+})->with([
+    'left out' => [[], true],
+    'turned off' => [['avoids_rematches' => false], false],
+]);
+
+test('avoiding rematches is refused on create for any format but random', function (string $format) {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent([
+            'pairing_format' => $format,
+            'settings' => ['avoids_rematches' => false],
+        ]))
+        ->assertJsonValidationErrors(['settings.avoids_rematches' => 'Only a random event can choose whether to avoid rematches.']);
+
+    expect(Event::query()->count())->toBe(0);
+})->with(['swiss', 'round_robin', 'knockout']);

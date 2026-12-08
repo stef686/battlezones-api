@@ -207,7 +207,13 @@ class GenerateRoundPairings
         $byes = $this->byes($event, $ranked, $this->attendeesGivenByes($event));
         $playing = $this->withoutByes($ranked, $byes)->shuffle()->values();
 
-        $pairs = $this->pairByChance($event, $playing, $this->previousOpponents($event));
+        // With Rematches allowed, nobody counts as met: the field is paired
+        // purely by chance. Byes are given as above either way.
+        $pairs = $this->pairByChance(
+            $event,
+            $playing,
+            $event->settings->avoidsRematches ? $this->previousOpponents($event) : [],
+        );
 
         return $this->persist($event, $roundNumber, $existing, $this->inTableOrder($ranked, $pairs), $byes);
     }

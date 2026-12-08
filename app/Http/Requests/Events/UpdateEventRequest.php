@@ -25,8 +25,9 @@ use Knuckles\Scribe\Attributes\BodyParam;
  * exists, because every block's day is read in it. The pairing format is
  * refused once a Round has been paired, Draft included, because that Round
  * was paired under it; until then a change lets go of the settings the new
- * format cannot hold. Colour and
- * registration_mode are accepted in any state: neither strands anything. See
+ * format cannot hold. Colour, registration_mode and, for a Random Event,
+ * whether it avoids Rematches are accepted in any state: none strands
+ * anything. See
  * docs/adr/0002-general-event-patch-endpoint.md before adding a field.
  */
 #[BodyParam('name', 'string', 'What the Event is called.', required: false, example: 'London Grand Tournament')]
@@ -45,6 +46,8 @@ use Knuckles\Scribe\Attributes\BodyParam;
 #[BodyParam('timezone', 'string', 'The IANA timezone the venue keeps. Refused once the Event has a Schedule block.', required: false, example: 'Europe/London')]
 #[BodyParam('game_system_id', 'integer', 'The Game System the Event is played under. Refused once anybody has entered.', required: false, example: 4)]
 #[BodyParam('attendee_size', 'integer', 'How many Players make up an Attendee: 1 for singles, up to 8. Refused once anybody has entered.', required: false, example: 2)]
+#[BodyParam('settings', 'object', 'Only the settings that can change at any time. Any other key is refused.', required: false)]
+#[BodyParam('settings.avoids_rematches', 'boolean', 'Whether a Random Event pairs without a Rematch while any pairing avoids one. Governs only Rounds paired from now on. Refused unless the Event is Random, or is being made Random in the same request.', required: false, example: false)]
 class UpdateEventRequest extends FormRequest
 {
     use ValidatesEventColour;
@@ -114,6 +117,13 @@ class UpdateEventRequest extends FormRequest
                 ? ['prohibited']
                 : ['sometimes', 'required', Rule::enum(PairingFormat::class)->only(PairingFormat::available())],
 
+            // Governs only Rounds paired from now on, so free at any time,
+            // but only Random has the choice (ADR 0002 amendment).
+            'settings' => ['sometimes', 'array:avoids_rematches'],
+            'settings.avoids_rematches' => $this->resolvedPairingFormat() === PairingFormat::Random
+                ? ['sometimes', 'boolean']
+                : ['prohibited'],
+
             // Refused loudly rather than quietly dropped, so a caller that
             // tries is told why instead of watching a change not happen.
             'slug' => ['prohibited'],
@@ -132,6 +142,7 @@ class UpdateEventRequest extends FormRequest
             'attendee_size.prohibited' => 'The team size cannot change once somebody has entered: every entry was built at the current size.',
             'pairing_format.prohibited' => self::PAIRING_FORMAT_FIXED,
             'pairing_format.Illuminate\\Validation\\Rules\\Enum' => 'Choose a pairing format that is available.',
+            'settings.avoids_rematches.prohibited' => StoreEventRequest::AVOIDS_REMATCHES_RANDOM_ONLY,
             'timezone.prohibited' => 'The timezone cannot change once the event has a schedule: the schedule is written in it.',
         ];
     }
@@ -143,6 +154,41 @@ class UpdateEventRequest extends FormRequest
     private function hasEntries(): bool
     {
         return $this->event()->attendees()->exists();
+    }
+
+    /**
+     * The format this Event will have once the change lands, so a setting
+     * sent beside a new format is judged by the format it is going to.
+     */
+    private function resolvedPairingFormat(): ?PairingFormat
+    {
+        $requested = $this->input('pairing_format');
+
+        if ($this->has('pairing_format')) {
+            return is_string($requested) ? PairingFormat::tryFrom($requested) : null;
+        }
+
+        return $this->event()->pairing_format;
+    }
+
+    /**
+     * The validated changes, with the settings sent laid over the Event's
+     * own rather than replacing them.
+     *
+     * @return array<string, mixed>
+     */
+    public function eventAttributes(): array
+    {
+        $attributes = $this->safe()->except('settings');
+
+        /** @var array<string, mixed>|null $settings */
+        $settings = $this->validated('settings');
+
+        if ($settings !== null && $settings !== []) {
+            $attributes['settings'] = $this->event()->settings->with($settings);
+        }
+
+        return $attributes;
     }
 
     /**

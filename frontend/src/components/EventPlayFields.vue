@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * How an Event is played: how its Rounds are paired, how many there are, and
- * whether Players pick a side.
+ * How an Event is played: how its Rounds are paired, how many there are,
+ * whether Players pick a side, and for Random, whether Rematches are avoided.
  *
  * Edits a value its parent owns and never writes to the API. Every pairing
  * format the API has built can be chosen. A format added later but not yet
@@ -10,6 +10,7 @@
  */
 import { computed, useId } from 'vue';
 
+import AvoidRematchesField from '@/components/AvoidRematchesField.vue';
 import TextField from '@/components/TextField.vue';
 import type { PairingFormat } from '@/api/events';
 import { canOpposeAllegiances, derivesRoundCount, PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
@@ -167,5 +168,13 @@ const allegianceHintId = useId();
         <span class="absolute start-0.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-switch shadow-xs transition-transform duration-200 ease-in-out peer-checked:translate-x-full" />
       </span>
     </div>
+
+    <AvoidRematchesField
+      v-if="model.pairing_format === 'random'"
+      :model-value="model.avoids_rematches"
+      testid="event-avoids-rematches"
+      :errors="errors['settings.avoids_rematches']"
+      @update:model-value="update('avoids_rematches', $event)"
+    />
   </div>
 </template>

@@ -20,6 +20,14 @@ class EventSettings implements Castable
         public readonly bool $requiresOpposedAllegiance = false,
         public readonly ?int $roundCount = null,
         public readonly bool $standingsVisible = false,
+        /**
+         * Whether a Random Event pairs without a Rematch while any pairing
+         * avoids one. On unless an Organiser turns it off, and for every
+         * Event stored before it existed. Read only by Random: Swiss avoids
+         * Rematches by its nature, and a Round Robin or Knockout cannot make
+         * one by construction.
+         */
+        public readonly bool $avoidsRematches = true,
     ) {}
 
     /**
@@ -39,6 +47,7 @@ class EventSettings implements Castable
             requiresOpposedAllegiance: (bool) ($attributes['requires_opposed_allegiance'] ?? false),
             roundCount: isset($attributes['round_count']) ? (int) $attributes['round_count'] : null,
             standingsVisible: (bool) ($attributes['standings_visible'] ?? false),
+            avoidsRematches: (bool) ($attributes['avoids_rematches'] ?? true),
         );
     }
 
@@ -51,6 +60,7 @@ class EventSettings implements Castable
             'requires_opposed_allegiance' => $this->requiresOpposedAllegiance,
             'round_count' => $this->roundCount,
             'standings_visible' => $this->standingsVisible,
+            'avoids_rematches' => $this->avoidsRematches,
         ];
     }
 
@@ -66,7 +76,9 @@ class EventSettings implements Castable
 
     /**
      * These settings less any $format cannot hold: opposed Allegiances where
-     * it cannot oppose them, a round count where it takes none.
+     * it cannot oppose them, a round count where it takes none. Whether
+     * Rematches are avoided is kept whatever the format: only Random reads
+     * it, so it holds nothing another format could break.
      */
     public function fitFor(PairingFormat $format): self
     {
@@ -74,6 +86,7 @@ class EventSettings implements Castable
             requiresOpposedAllegiance: $this->requiresOpposedAllegiance && $format->opposesAllegiances(),
             roundCount: $format->takesRoundCount() ? $this->roundCount : null,
             standingsVisible: $this->standingsVisible,
+            avoidsRematches: $this->avoidsRematches,
         );
     }
 
@@ -86,6 +99,7 @@ class EventSettings implements Castable
             'requires_opposed_allegiance' => null,
             'round_count' => null,
             'standings_visible' => null,
+            'avoids_rematches' => null,
         ];
     }
 
