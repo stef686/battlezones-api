@@ -4,6 +4,7 @@ namespace App\Notifications\Events;
 
 use App\Models\Event;
 use App\Models\User;
+use App\Notifications\Concerns\EscapesMarkdown;
 use App\Services\Frontend;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,9 +21,12 @@ use Illuminate\Notifications\Notification;
  *
  * The reason is read from the Event when the mail is rendered rather than
  * carried: a Cancelled Event takes no changes, so it cannot have moved.
+ * The names and the reason are typed by Users, so they are kept literal in
+ * the mail's Markdown lines.
  */
 class EventCancelledNotification extends Notification implements ShouldQueue
 {
+    use EscapesMarkdown;
     use Queueable;
 
     public const TYPE = 'event_cancelled';
@@ -73,12 +77,15 @@ class EventCancelledNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $cancellerName = self::escapeMarkdown($this->cancellerName);
+        $eventName = self::escapeMarkdown($this->event->name);
+
         $mail = (new MailMessage())
             ->subject("{$this->event->name} has been cancelled")
-            ->line("{$this->cancellerName} has cancelled {$this->event->name}.");
+            ->line("{$cancellerName} has cancelled {$eventName}.");
 
         if ($this->event->cancellation_reason !== null) {
-            $mail->line("“{$this->event->cancellation_reason}”");
+            $mail->line('“'.self::escapeMarkdown($this->event->cancellation_reason).'”');
         }
 
         return $mail
