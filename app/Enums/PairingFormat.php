@@ -10,11 +10,13 @@ enum PairingFormat: string
     case Random = 'random';
 
     /**
-     * Whether Rounds can be paired in this format yet.
+     * Whether an Event may be created in this format: the guard that only a
+     * built format is accepted (ADR 0006), rather than accepted and quietly
+     * paired as something else.
      *
-     * An Event may only be created in a format that is built (ADR 0006).
-     * The rest are offered as coming soon rather than accepted and then
-     * quietly paired as Swiss. Change this as each one lands (#169).
+     * Every format is built today, so it accepts all four. It stays as the
+     * seam a future format is added behind: the API sends it as `available`
+     * and the create wizard renders an unavailable format as "Coming soon".
      */
     public function isAvailable(): bool
     {
