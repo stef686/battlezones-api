@@ -12,7 +12,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Http/Controllers/Events/** | .ai/rules/events.md |
 | app/Models/Event.php, app/Models/EventScheduleBlock.php, app/Models/EventScoreType.php | .ai/rules/models.md |
 | app/Notifications/** | .ai/rules/notifications.md |
-| app/Actions/Events/GenerateRoundPairings.php, app/Services/HungarianMatcher.php, app/Actions/Events/SwapRoundPairings.php, app/Services/RoundRobinSchedule.php | .ai/rules/pairing.md |
+| app/Actions/Events/GenerateRoundPairings.php, app/Services/HungarianMatcher.php, app/Actions/Events/SwapRoundPairings.php, app/Services/RoundRobinSchedule.php, app/Services/KnockoutBracket.php | .ai/rules/pairing.md |
 | app/Policies/** | .ai/rules/policies.md |
 | app/Queries/** | .ai/rules/queries.md |
 | app/Http/Requests/Events/** | .ai/rules/requests-events.md |

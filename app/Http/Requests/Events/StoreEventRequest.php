@@ -38,10 +38,10 @@ use Knuckles\Scribe\Attributes\BodyParam;
 #[BodyParam('attendee_size', 'integer', 'How many Players make up an Attendee: 1 for singles, up to 8.', required: true, example: 2)]
 #[BodyParam('max_attendees', 'integer', 'How many parties may enter. Null for no limit.', required: false, example: 24)]
 #[BodyParam('colour', 'string', 'The Event Colour, as a lowercase #rrggbb hex. Left out or null for the platform colour. Editable later.', required: false, example: '#c2410c')]
-#[BodyParam('pairing_format', 'string', 'How Rounds are paired. Only formats that are built are accepted: swiss or round_robin. It can never be changed.', required: true, example: 'swiss')]
+#[BodyParam('pairing_format', 'string', 'How Rounds are paired. Only formats that are built are accepted: swiss, round_robin or knockout. It can never be changed.', required: true, example: 'swiss')]
 #[BodyParam('settings', 'object', 'How the Event is played. Left out or null, it runs open-ended and Players need not pick a side.', required: false)]
-#[BodyParam('settings.round_count', 'integer', 'How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning.', required: false, example: 5)]
-#[BodyParam('settings.requires_opposed_allegiance', 'boolean', 'Whether Players pick a side, and are paired against the other one. Refused for a round_robin, for now.', required: false, example: true)]
+#[BodyParam('settings.round_count', 'integer', 'How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. Refused for a knockout, which runs as many Rounds as its field needs.', required: false, example: 5)]
+#[BodyParam('settings.requires_opposed_allegiance', 'boolean', 'Whether Players pick a side, and are paired against the other one. Refused for a knockout, and for a round_robin for now.', required: false, example: true)]
 #[BodyParam('score_types', 'object[]', 'The complete ordered set the Event is scored on, as the Score Types endpoint takes it but with no ids. At least one.', required: true)]
 #[BodyParam('score_types[].name', 'string', 'What the column is called.', required: true, example: 'Match Points')]
 #[BodyParam('score_types[].abbreviation', 'string', 'The heading shown over the column. Left out or blank, the platform works one out from the name.', required: false, example: 'MP')]
@@ -97,10 +97,18 @@ class StoreEventRequest extends FormRequest
             // Only the settings the wizard asks for. Standings visibility is
             // a choice made once the Event is running, in Settings.
             'settings' => ['sometimes', 'nullable', 'array:round_count,requires_opposed_allegiance'],
-            'settings.round_count' => ['nullable', 'integer', 'between:1,'.self::MAX_ROUNDS],
+            // A Knockout runs ⌈log₂ N⌉ Rounds of whatever field it gets, so a
+            // count set ahead of the field could only disagree with it.
+            'settings.round_count' => ['nullable', 'integer', 'between:1,'.self::MAX_ROUNDS, 'prohibited_if:pairing_format,'.PairingFormat::Knockout->value],
             // A Round Robin's schedule ignores Allegiance until #276 builds it
-            // in, so asking for both would pair like against like unsaid.
-            'settings.requires_opposed_allegiance' => ['sometimes', 'boolean', 'declined_if:pairing_format,'.PairingFormat::RoundRobin->value],
+            // in, so asking for both would pair like against like unsaid. A
+            // Knockout never can: nothing would keep its later Games opposed.
+            'settings.requires_opposed_allegiance' => [
+                'sometimes',
+                'boolean',
+                'declined_if:pairing_format,'.PairingFormat::RoundRobin->value,
+                'declined_if:pairing_format,'.PairingFormat::Knockout->value,
+            ],
 
             ...$this->scoreTypeSetRules(),
             // Every column is new: there is no Event yet for an id to belong to.
@@ -123,7 +131,10 @@ class StoreEventRequest extends FormRequest
             'starts_at.after_or_equal' => 'The event cannot start in the past.',
             'ends_at.after_or_equal' => 'The event cannot end before it starts.',
             'pairing_format.Illuminate\\Validation\\Rules\\Enum' => 'Choose a pairing format that is available.',
-            'settings.requires_opposed_allegiance.declined_if' => "A round robin can't oppose allegiances yet.",
+            'settings.requires_opposed_allegiance.declined_if' => $this->input('pairing_format') === PairingFormat::Knockout->value
+                ? "A knockout can't oppose allegiances."
+                : "A round robin can't oppose allegiances yet.",
+            'settings.round_count.prohibited_if' => 'A knockout runs as many rounds as its field needs.',
             'settings.round_count' => 'Use a whole number of rounds from 1 to '.self::MAX_ROUNDS.', or leave it empty.',
         ];
     }

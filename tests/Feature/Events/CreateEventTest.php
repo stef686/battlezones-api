@@ -247,7 +247,7 @@ test('a format that is not built yet is refused, rather than quietly paired as s
         ->assertJsonValidationErrors(['pairing_format' => 'pairing format that is available']);
 
     expect(Event::query()->count())->toBe(0);
-})->with(['knockout', 'random', 'chess']);
+})->with(['random', 'chess']);
 
 test('an event can be run as a round robin', function () {
     $this->actingAs(User::factory()->create())
@@ -268,6 +268,40 @@ test('a round robin cannot oppose allegiances yet', function () {
             'settings' => ['round_count' => null, 'requires_opposed_allegiance' => true],
         ]))
         ->assertJsonValidationErrors(['settings.requires_opposed_allegiance' => "A round robin can't oppose allegiances yet."]);
+
+    expect(Event::query()->count())->toBe(0);
+});
+
+test('an event can be run as a knockout, its round count left to the field', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent([
+            'pairing_format' => 'knockout',
+            'settings' => ['round_count' => null, 'requires_opposed_allegiance' => false],
+        ]))
+        ->assertCreated()
+        ->assertJsonPath('data.pairing_format', 'knockout');
+
+    expect(Event::query()->sole()->pairing_format)->toBe(PairingFormat::Knockout);
+});
+
+test('a knockout takes no round count, since its field decides how many rounds it runs', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent([
+            'pairing_format' => 'knockout',
+            'settings' => ['round_count' => 3, 'requires_opposed_allegiance' => false],
+        ]))
+        ->assertJsonValidationErrors(['settings.round_count' => 'A knockout runs as many rounds as its field needs.']);
+
+    expect(Event::query()->count())->toBe(0);
+});
+
+test('a knockout cannot oppose allegiances', function () {
+    $this->actingAs(User::factory()->create())
+        ->postJson(route('events.store'), newEvent([
+            'pairing_format' => 'knockout',
+            'settings' => ['round_count' => null, 'requires_opposed_allegiance' => true],
+        ]))
+        ->assertJsonValidationErrors(['settings.requires_opposed_allegiance' => "A knockout can't oppose allegiances."]);
 
     expect(Event::query()->count())->toBe(0);
 });

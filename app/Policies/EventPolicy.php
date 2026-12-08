@@ -48,7 +48,7 @@ class EventPolicy
         }
 
         if ($event->fieldIsFixed()) {
-            return Response::deny(EventFieldIsFixed::roundRobin()->getMessage());
+            return Response::deny(EventFieldIsFixed::forFormat($event->pairing_format)->getMessage());
         }
 
         if ($event->isOrganisedBy($user)) {

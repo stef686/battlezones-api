@@ -351,13 +351,14 @@ test('a captain looking at a full event is told they may not register', function
 });
 
 /**
- * A singles Round Robin whose Round 1 is in the status given.
+ * A singles Event in a format whose field Round 1 fixes, with Round 1 in the
+ * status given.
  *
  * @return array{0: Event, 1: Faction}
  */
-function roundRobinUnderway(RoundStatus $roundOne): array
+function roundRobinUnderway(RoundStatus $roundOne, PairingFormat $format = PairingFormat::RoundRobin): array
 {
-    [$event, $faction] = doublesEvent(['attendee_size' => 1, 'pairing_format' => PairingFormat::RoundRobin]);
+    [$event, $faction] = doublesEvent(['attendee_size' => 1, 'pairing_format' => $format]);
     Round::factory()->for($event)->create(['number' => 1, 'status' => $roundOne]);
 
     return [$event, $faction];
@@ -387,6 +388,39 @@ test('a round robin still takes entries while round 1 is a draft', function () {
     Notification::fake();
 
     [$event, $faction] = roundRobinUnderway(RoundStatus::Draft);
+    $captain = User::factory()->create();
+
+    $this->actingAs($captain)
+        ->postJson(route('events.attendees.store', ['event' => $event->slug]), [
+            'players' => [['email' => $captain->email, 'faction_id' => $faction->id]],
+        ])
+        ->assertCreated();
+});
+
+test('nobody enters a knockout once round 1 is live, organisers included', function (bool $asOrganiser) {
+    Notification::fake();
+
+    [$event, $faction] = roundRobinUnderway(RoundStatus::Live, PairingFormat::Knockout);
+    $user = User::factory()->create();
+
+    if ($asOrganiser) {
+        $event->organisers()->attach($user, ['role' => EventOrganiserRole::Lead->value]);
+    }
+
+    $this->actingAs($user)
+        ->postJson(route('events.attendees.store', ['event' => $event->slug]), [
+            'players' => [['email' => $user->email, 'faction_id' => $faction->id]],
+        ])
+        ->assertForbidden()
+        ->assertJsonPath('message', "Round 1 is under way — a knockout can't take new entries.");
+
+    expect($event->attendees()->count())->toBe(0);
+})->with(['a player' => false, 'an organiser' => true]);
+
+test('a knockout still takes entries while round 1 is a draft', function () {
+    Notification::fake();
+
+    [$event, $faction] = roundRobinUnderway(RoundStatus::Draft, PairingFormat::Knockout);
     $captain = User::factory()->create();
 
     $this->actingAs($captain)

@@ -43,16 +43,26 @@ export interface EventShape {
 export const PAIRING_FORMATS: readonly { value: PairingFormat; label: string; available: boolean }[] = [
     { value: 'swiss', label: 'Swiss', available: true },
     { value: 'round_robin', label: 'Round Robin', available: true },
-    { value: 'knockout', label: 'Knockout', available: false },
+    { value: 'knockout', label: 'Knockout', available: true },
     { value: 'random', label: 'Random', available: false },
 ];
 
 /**
  * Whether Games in this format can be played between opposing sides. Mirrors
- * the API, which refuses a Round Robin that opposes Allegiances until #276.
+ * the API, which refuses a Round Robin that opposes Allegiances until #276,
+ * and a Knockout for good: nothing could keep its later Games opposed.
  */
 export function canOpposeAllegiances(format: PairingFormat): boolean {
-    return format !== 'round_robin';
+    return format !== 'round_robin' && format !== 'knockout';
+}
+
+/**
+ * Whether the format works out its own number of Rounds from the field, so
+ * the Organiser is not asked for one. Mirrors the API, which refuses a
+ * `round_count` for a Knockout.
+ */
+export function derivesRoundCount(format: PairingFormat): boolean {
+    return format === 'knockout';
 }
 
 /** Edited by `EventPlayFields`. Blank rounds means open-ended. */

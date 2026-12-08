@@ -35,6 +35,19 @@ class CannotGeneratePairings extends RuntimeException
         return new self('Every Attendee has met every other.');
     }
 
+    public static function knockoutHasAWinner(): self
+    {
+        return new self('The knockout has a winner.');
+    }
+
+    /**
+     * Every ranked Score Type is level, so nothing says who goes through.
+     */
+    public static function levelKnockoutGame(?int $tableNumber): self
+    {
+        return new self("The game on table {$tableNumber} is level on every ranked score, so nobody can go through from it yet.");
+    }
+
     public static function tooFewAttendees(): self
     {
         return new self('There are too few Attendees to pair a Round.');

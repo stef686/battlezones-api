@@ -55,6 +55,12 @@ class SwapRoundPairings
             throw CannotSwapPairing::followsSchedule();
         }
 
+        // Round 1 is the draw, and swapping it redraws the bracket. Every
+        // later Game is the meeting of two slots' winners, fixed by then.
+        if ($round->event->pairing_format === PairingFormat::Knockout && $round->number > 1) {
+            throw CannotSwapPairing::followsBracket();
+        }
+
         if ($first->is($second)) {
             throw CannotSwapPairing::sameGame();
         }
