@@ -2695,7 +2695,8 @@ paths:
                         movement:
                           type: integer
                         eliminated_in_round:
-                          type: string
+                          type: integer
+                          description: 'The Knockout Round this Attendee went out in. Null while still in, and in every other format.'
                           nullable: true
                         attendee:
                           type: object
@@ -2751,6 +2752,8 @@ paths:
                                     type: string
                                   sort_direction:
                                     type: string
+                      required:
+                        - eliminated_in_round
       tags:
         - Events
       security: []
@@ -2794,7 +2797,7 @@ paths:
                         nullable: true
                       standings:
                         type: string
-                        description: 'When a score last changed, or in a Knockout when a Game did, such as an Organiser naming who goes through. Null before any result is in.'
+                        description: 'When a score last changed. In a Knockout, also when an Organiser named who goes through from a level Game, or an Attendee changed, such as dropping; there it is set once anyone has entered. Otherwise null before any result is in.'
                         nullable: true
                       polls:
                         type: string

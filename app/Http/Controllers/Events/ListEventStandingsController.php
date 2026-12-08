@@ -24,7 +24,7 @@ class ListEventStandingsController extends Controller
         'id' => 9,
         'position' => 1,
         'movement' => 2,
-        'eliminated_in_round' => null,
+        'eliminated_in_round' => 2,
         'attendee' => [
             'id' => 9,
             'name' => 'Ada and Grace',
@@ -43,7 +43,7 @@ class ListEventStandingsController extends Controller
             'score_type' => ['id' => 1, 'name' => 'Match Points', 'abbreviation' => 'MP', 'slug' => 'match-points', 'sort_direction' => 'desc'],
         ]],
     ]]])]
-    #[ResponseField('data[].eliminated_in_round', 'integer', 'The Knockout Round this Attendee went out in. Null while still in, and in every other format.', nullable: true)]
+    #[ResponseField('data.eliminated_in_round', 'integer', 'The Knockout Round this Attendee went out in. Null while still in, and in every other format.', nullable: true)]
     public function __invoke(ListEventStandingsRequest $request, Event $event): AnonymousResourceCollection
     {
         abort_unless($event->isVisibleTo($request->user('sanctum')), 404);

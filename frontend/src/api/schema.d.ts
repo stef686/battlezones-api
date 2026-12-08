@@ -4327,7 +4327,8 @@ export interface operations {
                             id?: number;
                             position?: number;
                             movement?: number;
-                            eliminated_in_round?: string | null;
+                            /** @description The Knockout Round this Attendee went out in. Null while still in, and in every other format. */
+                            eliminated_in_round: number | null;
                             attendee?: {
                                 id?: number;
                                 name?: string;
@@ -4389,7 +4390,7 @@ export interface operations {
                             } | null;
                             /** @description When a Round was last created, published or unpublished. Null when the Event has no Rounds. */
                             rounds: string | null;
-                            /** @description When a score last changed, or in a Knockout when a Game did, such as an Organiser naming who goes through. Null before any result is in. */
+                            /** @description When a score last changed. In a Knockout, also when an Organiser named who goes through from a level Game, or an Attendee changed, such as dropping; there it is set once anyone has entered. Otherwise null before any result is in. */
                             standings: string | null;
                             /** @description When a Poll was last opened, closed or changed. Null when the Event has no Polls. */
                             polls: string | null;
