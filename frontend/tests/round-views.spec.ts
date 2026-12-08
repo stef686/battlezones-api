@@ -1699,3 +1699,143 @@ describe('an organiser following a live round', () => {
         expect(shown(view)).toHaveLength(4);
     });
 });
+
+describe('an organiser taking back a live round', () => {
+    const LIVE_ROUNDS = {
+        data: [
+            { id: 3, number: 1, name: 'Round 1', status: 'live', is_current: false },
+            { id: 4, number: 2, name: null, status: 'live', is_current: true },
+        ],
+    };
+
+    /** Round 2, published and not yet played on. */
+    function unplayed(status = 'live') {
+        return {
+            data: {
+                ...ROUND.data,
+                status,
+                games: ROUND.data.games.map((game) => ({ ...game, result: { submitted_at: null, is_flagged: false } })),
+            },
+        };
+    }
+
+    function routes(overrides: Record<string, { status: number; body?: unknown }> = {}) {
+        return {
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: unplayed() },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: LIVE_ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+            ...overrides,
+        };
+    }
+
+    beforeEach(async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4`);
+    });
+
+    it('unpublishes it after asking, and stays on it as a draft', async () => {
+        let unpublished = false;
+        const fetch = vi.fn((url: string, init?: RequestInit) => {
+            const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
+            const method = (init?.method ?? 'GET').toUpperCase();
+
+            if (method === 'DELETE' && path.endsWith('/rounds/4/publish')) {
+                unpublished = true;
+            }
+
+            const body = path.endsWith('/rounds/4') || path.endsWith('/rounds/4/publish')
+                ? unplayed(unpublished ? 'draft' : 'live')
+                : path.endsWith('/rounds')
+                    ? { data: LIVE_ROUNDS.data.map((round) => round.id === 4 && unpublished ? { ...round, status: 'draft', is_current: false } : round) }
+                    : path.endsWith('/pulse') ? PULSE : organiserEvent();
+
+            return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
+        });
+
+        vi.stubGlobal('fetch', fetch);
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="unpublish-round"]').trigger('click');
+
+        const dialog = view.get('[data-testid="unpublish-round-confirm"]');
+        expect(dialog.get('h2').text()).toBe('Unpublish Round 2?');
+        expect(dialog.text()).toContain('Players stop seeing these pairings until you publish again.');
+
+        await view.get('[data-testid="unpublish-round-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/rounds/4/publish') && init?.method === 'DELETE')).toBe(true);
+        expect(router.currentRoute.value.params.roundId).toBe('4');
+        expect(view.find('[data-testid="draft-badge"]').exists()).toBe(true);
+        expect(view.find('[data-testid="draft-actions"]').exists()).toBe(true);
+        expect(view.find('[data-testid="unpublish-round"]').exists()).toBe(false);
+    });
+
+    it('shows the refusal when the api will not unpublish it', async () => {
+        stubApi(routes({
+            [`/api/events/${EVENT_SLUG}/rounds/4/publish`]: {
+                status: 422,
+                body: { message: 'Round 2 has results in, so it cannot be unpublished.' },
+            },
+        }));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="unpublish-round"]').trigger('click');
+        await view.get('[data-testid="unpublish-round-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        expect(view.get('[data-testid="live-actions-problem"]').text()).toContain('Round 2 has results in');
+        expect(view.find('[data-testid="draft-badge"]').exists()).toBe(false);
+    });
+
+    it('offers it on an earlier live round outside a round robin', async () => {
+        stubApi(routes({
+            [`/api/events/${EVENT_SLUG}/rounds`]: {
+                status: 200,
+                body: { data: [...LIVE_ROUNDS.data, { id: 5, number: 3, name: null, status: 'live', is_current: false }] },
+            },
+        }));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="unpublish-round"]').exists()).toBe(true);
+    });
+
+    it.each([
+        ['once a result is in', { round: ROUND }],
+        ['on a round robin round with a later one live', {
+            event: { data: { ...organiserEvent().data, pairing_format: 'round_robin' } },
+            rounds: { data: [...LIVE_ROUNDS.data, { id: 5, number: 3, name: null, status: 'live', is_current: false }] },
+        }],
+        ['on a cancelled event', { event: organiserEvent('cancelled') }],
+        ['to a reader who does not run the event', { event: eventBody() }],
+    ])('is not offered %s', async (_case, given: { round?: unknown; event?: unknown; rounds?: unknown }) => {
+        stubApi(routes({
+            ...(given.round === undefined ? {} : { [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: given.round } }),
+            ...(given.rounds === undefined ? {} : { [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: given.rounds } }),
+            ...(given.event === undefined ? {} : { [`/api/events/${EVENT_SLUG}`]: { status: 200, body: given.event } }),
+        }));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="pairings"]').exists()).toBe(true);
+        expect(view.find('[data-testid="unpublish-round"]').exists()).toBe(false);
+    });
+
+    it('is offered on the latest live round of a round robin', async () => {
+        stubApi(routes({
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...organiserEvent().data, pairing_format: 'round_robin' } } },
+        }));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="unpublish-round"]').exists()).toBe(true);
+    });
+});
