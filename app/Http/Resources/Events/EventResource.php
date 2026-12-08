@@ -85,6 +85,10 @@ class EventResource extends JsonResource
                 // Settings can say so before an Organiser tries. On the single
                 // Event only, where it costs one query, never on a listing.
                 'timezone_is_fixed' => $this->resource->hasSchedule(),
+                // Whether a paired Round now holds the pairing format in
+                // place, so the Format screen can say so before an Organiser
+                // tries. Single Event only, where it costs one query.
+                'pairing_format_is_fixed' => $this->resource->hasRounds(),
                 // How many Rounds the Event will run, null while that is not
                 // known: open-ended Swiss, or a Round Robin with no round
                 // count before Round 1 has fixed its field. Single Event only,

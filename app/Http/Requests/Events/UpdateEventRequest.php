@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Events;
 
 use App\Enums\Country;
+use App\Enums\PairingFormat;
 use App\Enums\RegistrationMode;
 use App\Http\Requests\Events\Concerns\ValidatesEventColour;
 use App\Models\Event;
@@ -16,12 +17,15 @@ use Knuckles\Scribe\Attributes\BodyParam;
  * The Event fields an Organiser may change, and only those.
  *
  * The refuse list is the decision here, not the accept list: slug is in every
- * Invite email already sent, and status and pairing_format drive Round
- * generation rather than presentation. Game System and attendee_size are
+ * Invite email already sent, and status moves the Event between states by
+ * its own transitions. Game System and attendee_size are
  * refused conditionally — only once somebody has entered, because until then
  * nothing has been built at the old party size and no Faction has been chosen
  * against the old Game System. The timezone is refused once a Schedule block
- * exists, because every block's day is read in it. Colour and
+ * exists, because every block's day is read in it. The pairing format is
+ * refused once a Round has been paired, Draft included, because that Round
+ * was paired under it; until then a change lets go of the settings the new
+ * format cannot hold. Colour and
  * registration_mode are accepted in any state: neither strands anything. See
  * docs/adr/0002-general-event-patch-endpoint.md before adding a field.
  */
@@ -37,12 +41,15 @@ use Knuckles\Scribe\Attributes\BodyParam;
 #[BodyParam('max_attendees', 'integer', 'How many parties may enter. Null for no limit, and never fewer than have already entered.', required: false, example: 32)]
 #[BodyParam('colour', 'string', 'The Event Colour, as a lowercase #rrggbb hex. Null for the platform colour.', required: false, example: '#c2410c')]
 #[BodyParam('registration_mode', 'string', 'Who may enter from now on: `open` for anyone, `invite_only` for those holding an Invite. Never removes anyone already entered.', required: false, enum: RegistrationMode::class, example: 'invite_only')]
+#[BodyParam('pairing_format', 'string', 'How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: opposed Allegiances for a Round Robin or Knockout, the round count for a Knockout.', required: false, example: 'round_robin')]
 #[BodyParam('timezone', 'string', 'The IANA timezone the venue keeps. Refused once the Event has a Schedule block.', required: false, example: 'Europe/London')]
 #[BodyParam('game_system_id', 'integer', 'The Game System the Event is played under. Refused once anybody has entered.', required: false, example: 4)]
 #[BodyParam('attendee_size', 'integer', 'How many Players make up an Attendee: 1 for singles, up to 8. Refused once anybody has entered.', required: false, example: 2)]
 class UpdateEventRequest extends FormRequest
 {
     use ValidatesEventColour;
+
+    public const PAIRING_FORMAT_FIXED = "Pairing format can't change once a round has been paired.";
 
     /**
      * An Event that is not publicly visible answers 404 to anyone but its
@@ -97,6 +104,12 @@ class UpdateEventRequest extends FormRequest
             // Every Schedule block is an absolute moment whose day is read
             // in this zone, so moving the zone under a schedule would move
             // blocks onto other days. Free until the first block exists.
+            // Every Round already paired, a Draft too, was paired under the
+            // old format. Free until the first one exists.
+            'pairing_format' => $this->event()->hasRounds()
+                ? ['prohibited']
+                : ['sometimes', 'required', Rule::enum(PairingFormat::class)->only(PairingFormat::available())],
+
             'timezone' => $this->event()->hasSchedule()
                 ? ['prohibited']
                 : ['sometimes', 'required', 'string', 'timezone:all'],
@@ -105,7 +118,6 @@ class UpdateEventRequest extends FormRequest
             // tries is told why instead of watching a change not happen.
             'slug' => ['prohibited'],
             'status' => ['prohibited'],
-            'pairing_format' => ['prohibited'],
         ];
     }
 
@@ -118,6 +130,8 @@ class UpdateEventRequest extends FormRequest
             'game_system_id.prohibited' => 'The game system cannot change once somebody has entered: their factions belong to the system they entered under.',
             ...$this->colourMessages(),
             'attendee_size.prohibited' => 'The team size cannot change once somebody has entered: every entry was built at the current size.',
+            'pairing_format.prohibited' => self::PAIRING_FORMAT_FIXED,
+            'pairing_format.Illuminate\\Validation\\Rules\\Enum' => 'Choose a pairing format that is available.',
             'timezone.prohibited' => 'The timezone cannot change once the event has a schedule: the schedule is written in it.',
         ];
     }

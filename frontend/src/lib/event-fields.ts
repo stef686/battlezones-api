@@ -66,6 +66,37 @@ export function derivesRoundCount(format: PairingFormat): boolean {
     return format === 'knockout';
 }
 
+/**
+ * What changing an Event to $format would clear, in the words the Format
+ * screen warns with. Mirrors `EventSettings::fitFor()` on the API, which
+ * clears whatever the new format cannot hold rather than refusing it.
+ */
+export function settingsClearedBy(
+    event: { pairing_format: PairingFormat; requires_allegiance: boolean; round_count?: number | null },
+    format: PairingFormat,
+): string[] {
+    if (format === event.pairing_format) {
+        return [];
+    }
+
+    const cleared: string[] = [];
+    const named = `a ${pairingFormatLabel(format).toLowerCase()}`;
+
+    if (event.requires_allegiance && !canOpposeAllegiances(format)) {
+        cleared.push(format === 'knockout'
+            ? `Players will no longer pick a side: ${named} can't oppose allegiances.`
+            : `Players will no longer pick a side: ${named} can't oppose allegiances yet.`);
+    }
+
+    const roundCount = event.round_count ?? null;
+
+    if (roundCount !== null && derivesRoundCount(format)) {
+        cleared.push(`The ${roundCount} rounds set will be cleared: ${named} runs as many rounds as its field needs.`);
+    }
+
+    return cleared;
+}
+
 /** Edited by `EventPlayFields`. Blank rounds means open-ended. */
 export interface EventPlay {
     pairing_format: PairingFormat;

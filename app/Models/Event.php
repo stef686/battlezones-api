@@ -746,6 +746,15 @@ class Event extends Model
     }
 
     /**
+     * Whether any Round has been paired, Draft included: the first thing
+     * built against the pairing format, which fixes it (ADR 0002 amendment).
+     */
+    public function hasRounds(): bool
+    {
+        return $this->rounds()->exists();
+    }
+
+    /**
      * Whether any Schedule block has been written in the Event's timezone,
      * which is what fixes the timezone (ADR 0002 amendment).
      */

@@ -44,6 +44,25 @@ enum PairingFormat: string
     }
 
     /**
+     * Whether Games in this format can be held between opposed Allegiances.
+     * A Round Robin cannot yet (#276); a Knockout never can, since nothing
+     * could keep its later Games opposed.
+     */
+    public function opposesAllegiances(): bool
+    {
+        return $this === self::Swiss || $this === self::Random;
+    }
+
+    /**
+     * Whether an Organiser sets how many Rounds this format runs. A Knockout
+     * runs ⌈log₂ N⌉ Rounds of its field, so it takes no round count.
+     */
+    public function takesRoundCount(): bool
+    {
+        return $this !== self::Knockout;
+    }
+
+    /**
      * How the format reads in a sentence: "a round robin can't…".
      */
     public function inASentence(): string

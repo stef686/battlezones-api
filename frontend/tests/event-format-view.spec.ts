@@ -23,6 +23,9 @@ function eventBody(organise = true, overrides: Record<string, unknown> = {}) {
             ends_at: '2026-09-13T18:00:00Z',
             max_attendees: 32,
             attendee_size: 2,
+            pairing_format: 'swiss',
+            pairing_format_is_fixed: false,
+            round_count: null,
             requires_allegiance: true,
             registration_closes_at: null,
             attendees_count: 18,
@@ -730,3 +733,82 @@ describe('the event format screen', () => {
         });
     });
 });
+
+describe('the pairing format on the format screen', () => {
+    function patchBody(fetch: ReturnType<typeof stubApi>): unknown {
+        const patch = fetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH');
+
+        return JSON.parse(String((patch?.[1] as RequestInit).body));
+    }
+
+    it('changes the format while no round has been paired, sending only that', async () => {
+        const fetch = stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, { requires_allegiance: false }) },
+            [`PATCH /api/events/${EVENT_SLUG}`]: {
+                status: 200,
+                body: eventBody(true, { requires_allegiance: false, pairing_format: 'random' }),
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get<HTMLInputElement>('[data-testid="format-pairing-format-swiss"]').element.checked).toBe(true);
+
+        await view.get('[data-testid="format-pairing-format-random"]').setValue(true);
+        await view.get('[data-testid="format-save"]').trigger('submit');
+        await flushPromises();
+
+        expect(patchBody(fetch)).toEqual({ pairing_format: 'random' });
+        expect(view.get<HTMLInputElement>('[data-testid="format-pairing-format-random"]').element.checked).toBe(true);
+    });
+
+    it('says before saving which settings the new format will clear', async () => {
+        stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: {
+                status: 200,
+                body: eventBody(true, { requires_allegiance: true, round_count: 5 }),
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="format-pairing-format-clears"]').exists()).toBe(false);
+
+        await view.get('[data-testid="format-pairing-format-knockout"]').setValue(true);
+
+        const clears = view.get('[data-testid="format-pairing-format-clears"]').text();
+        expect(clears).toContain('Players will no longer pick a side: a knockout can\'t oppose allegiances.');
+        expect(clears).toContain('The 5 rounds set will be cleared: a knockout runs as many rounds as its field needs.');
+
+        await view.get('[data-testid="format-pairing-format-round_robin"]').setValue(true);
+
+        const roundRobin = view.get('[data-testid="format-pairing-format-clears"]').text();
+        expect(roundRobin).toContain('Players will no longer pick a side: a round robin can\'t oppose allegiances yet.');
+        expect(roundRobin).not.toContain('rounds set');
+
+        await view.get('[data-testid="format-pairing-format-random"]').setValue(true);
+
+        expect(view.find('[data-testid="format-pairing-format-clears"]').exists()).toBe(false);
+    });
+
+    it('shows the format read-only once a round has been paired, and says why', async () => {
+        stubApi({
+            [`GET /api/events/${EVENT_SLUG}`]: {
+                status: 200,
+                body: eventBody(true, { pairing_format: 'round_robin', pairing_format_is_fixed: true }),
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="format-pairing-format-swiss"]').exists()).toBe(false);
+
+        const fixed = view.get('[data-testid="format-pairing-format-fixed"]').text();
+        expect(fixed).toContain('Round Robin');
+        expect(fixed).toContain('Pairing format can\'t change once a round has been paired.');
+    });
+});
+
