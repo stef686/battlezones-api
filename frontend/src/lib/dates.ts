@@ -1,3 +1,5 @@
+import { ordinal } from '@/lib/ordinal';
+
 /**
  * Dates as a Player reads them on a phone: short, local, and without a year
  * unless the Event actually crosses one.
@@ -91,16 +93,7 @@ export function shortDay(date: string): string {
 
     const weekday = new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: 'short' });
 
-    return `${day}${ordinal(day)} ${weekday}`;
-}
-
-/** English ordinal suffix: 1st, 2nd, 3rd, 4th, and the 11th–13th exceptions. */
-function ordinal(day: number): string {
-    if (day >= 11 && day <= 13) {
-        return 'th';
-    }
-
-    return { 1: 'st', 2: 'nd', 3: 'rd' }[day % 10] ?? 'th';
+    return `${ordinal(day)} ${weekday}`;
 }
 
 /**

@@ -1984,3 +1984,77 @@ describe('allegiances on a round', () => {
         expect(view.find('[data-testid^="allegiance-"]').exists()).toBe(false);
     });
 });
+
+describe('standing positions on a swiss draft', () => {
+    const DRAFT = { data: { ...ROUND.data, status: 'draft' } };
+
+    const STANDINGS = {
+        data: [
+            { id: 1, position: 1, movement: null, attendee: { id: 12, name: 'First Table', members: [] }, scores: [] },
+            { id: 2, position: 2, movement: null, attendee: { id: 9, name: 'Sons of Terra', members: [] }, scores: [] },
+            { id: 3, position: 3, movement: null, attendee: { id: 10, name: 'The Warmaster\'s Own', members: [] }, scores: [] },
+            { id: 4, position: 3, movement: null, attendee: { id: 13, name: 'Also First Table', members: [] }, scores: [] },
+            { id: 5, position: 11, movement: null, attendee: { id: 11, name: 'Odd One Out', members: [] }, scores: [] },
+        ],
+    };
+
+    function swiss(event: { data: Record<string, unknown> }, format = 'swiss') {
+        return { data: { ...event.data, pairing_format: format } };
+    }
+
+    function routes(event: unknown, round: unknown = DRAFT) {
+        return {
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: round },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: ROUNDS },
+            [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: STANDINGS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: event },
+        };
+    }
+
+    beforeEach(async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4`);
+    });
+
+    it('shows an organiser where each team stands, and which places are shared', async () => {
+        stubApi(routes(swiss(organiserEvent())));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.get('[data-testid="pairing-team-9"] [data-testid="standing-position"]').text()).toBe('2nd');
+
+        const shared = view.get('[data-testid="pairing-team-10"] [data-testid="standing-position"]');
+        expect(shared.get('[aria-hidden="true"]').text()).toBe('=3rd');
+        expect(shared.get('.sr-only').text()).toBe('Joint 3rd');
+
+        expect(view.get('[data-testid="pairing-team-11"] [data-testid="standing-position"]').text()).toBe('11th');
+    });
+
+    it.each([
+        ['to a reader who does not run the event', swiss(eventBody()), DRAFT],
+        ['on a live round', swiss(organiserEvent()), ROUND],
+        ['in a format not paired from the standings', swiss(organiserEvent(), 'random'), DRAFT],
+        ['before anybody has played', swiss(organiserEvent()), { data: { ...DRAFT.data, id: 4, number: 1 } }],
+    ])('shows no positions %s', async (_case, event, round) => {
+        const fetch = stubApi(routes(event, round));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="pairings"]').exists()).toBe(true);
+        expect(view.find('[data-testid="standing-position"]').exists()).toBe(false);
+        // Not merely hidden: the Standings are not asked for.
+        expect(fetch.mock.calls.some(([url]) => String(url).includes('/standings'))).toBe(false);
+    });
+
+    it('shows no positions where the event has no standings yet', async () => {
+        stubApi({ ...routes(swiss(organiserEvent())), [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: { data: [] } } });
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="pairings"]').exists()).toBe(true);
+        expect(view.find('[data-testid="standing-position"]').exists()).toBe(false);
+    });
+});
