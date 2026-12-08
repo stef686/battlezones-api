@@ -25,7 +25,7 @@ import AppAvatar from '@/components/AppAvatar.vue';
 import { formatScore } from '@/lib/scores';
 
 const props = withDefaults(defineProps<{
-  attendees: (ScoredAttendee & { allegiance?: string | null })[];
+  attendees: ScoredAttendee[];
   /**
    * The columns the Game is played on, sent by the API whether or not any
    * score has landed. A Game nobody has played yet shows what it is waiting
@@ -126,6 +126,7 @@ function scoreOf(attendee: ScoredAttendee, column: string): string {
             <AllegianceBadge
               v-if="allegiances"
               :allegiance="attendee.allegiance ?? null"
+              :size="isListing ? 'sm' : 'md'"
             />
 
             <span
