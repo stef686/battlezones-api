@@ -500,6 +500,7 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
               :attendees="pairing.attendees"
               :columns="columns"
               variant="listing"
+              :allegiances="event?.requires_allegiance === true"
             />
           </component>
         </li>

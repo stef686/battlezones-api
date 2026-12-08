@@ -1888,3 +1888,63 @@ describe('an organiser taking back a live round', () => {
         expect(view.find('[data-testid="unpublish-round"]').exists()).toBe(true);
     });
 });
+
+describe('allegiances on a round', () => {
+    const SIDED = {
+        data: {
+            ...ROUND.data,
+            games: ROUND.data.games.map((game) => ({
+                ...game,
+                attendees: game.attendees.map((attendee, index) => ({ ...attendee, allegiance: index === 0 ? 'loyalist' : 'traitor' })),
+            })),
+        },
+    };
+
+    function routes(event: unknown, round: unknown = SIDED) {
+        return {
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: round },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: ROUNDS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: event },
+        };
+    }
+
+    function withAllegiance(event: { data: Record<string, unknown> }, opposed: boolean) {
+        return { data: { ...event.data, requires_allegiance: opposed } };
+    }
+
+    beforeEach(async () => {
+        await router.push(`/events/${EVENT_SLUG}/rounds/4`);
+    });
+
+    it('shows a Player which side each team fights for, where the event opposes them', async () => {
+        stubApi(routes(withAllegiance(eventBody(), true)));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        const game = view.get('[data-testid="pairing-19"]');
+        expect(game.get('[data-testid="pairing-team-9"] [data-testid="allegiance-loyalist"]').text()).toBe('Loyalist');
+        expect(game.get('[data-testid="pairing-team-10"] [data-testid="allegiance-traitor"]').text()).toBe('Traitor');
+        expect(view.get('[data-testid="pairing-21"]').find('[data-testid="allegiance-loyalist"]').exists()).toBe(true);
+    });
+
+    it('shows an organiser the sides on a draft too', async () => {
+        stubApi(routes(withAllegiance(organiserEvent(), true), { data: { ...SIDED.data, status: 'draft' } }));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.findAll('[data-testid="pairing-19"] [data-testid^="allegiance-"]')).toHaveLength(2);
+    });
+
+    it('shows no sides where the event does not oppose them', async () => {
+        stubApi(routes(withAllegiance(eventBody(), false)));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="pairings"]').exists()).toBe(true);
+        expect(view.find('[data-testid^="allegiance-"]').exists()).toBe(false);
+    });
+});
