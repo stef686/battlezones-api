@@ -21,6 +21,7 @@ import { ApiError } from '@/api/errors';
 import { fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
 import { byNumber, fetchRound, fetchRounds, listedColumns, roundTitle, tableLabel, type Pairing, type RoundSummary } from '@/api/rounds';
+import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import DraftRoundActions from '@/components/DraftRoundActions.vue';
 import GameScoreTable from '@/components/GameScoreTable.vue';
@@ -74,11 +75,6 @@ const title = computed(() => round.value === undefined ? 'Round' : roundTitle(ro
 const mayChange = computed(() => organiserMayChange(event.value));
 
 /**
- * Swapping opponents happens on the cards themselves, so the Organiser picks
- * from the very list they are reviewing — search included, to find one team
- * in a large field.
- */
-/**
  * Whether a Live Round may go back to Draft: nobody has played on it, and on
  * a Round Robin — which may publish every Round at once — it is the latest
  * Live one, since they come down from the latest back. The API still decides;
@@ -95,12 +91,31 @@ const mayUnpublish = computed(() => {
     return true;
   }
 
-  return !(rounds.value ?? []).some((other) => other.status === 'live' && other.number > shown.number);
+  // Until the Rounds are read there is no knowing whether a later one is
+  // Live, and an earlier Round would only be refused.
+  return rounds.value !== undefined
+    && !rounds.value.some((other) => other.status === 'live' && other.number > shown.number);
+});
+
+/**
+ * Why the API would not unpublish the Round, held here rather than by the
+ * button: the Round read again after a refusal often no longer offers it.
+ * Cleared on moving to another Round, which it says nothing about.
+ */
+const unpublishProblem = ref<string | null>(null);
+
+watch(roundId, () => {
+  unpublishProblem.value = null;
 });
 
 /** A publish or a pairing again on its way, which the picking waits for. */
 const actionsWriting = ref(false);
 
+/**
+ * Swapping opponents happens on the cards themselves, so the Organiser picks
+ * from the very list they are reviewing — search included, to find one team
+ * in a large field.
+ */
 const swap = useOpponentSwap(() => props.eventSlug, roundId, actionsWriting);
 
 const swapping = computed({
@@ -333,9 +348,18 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
 
       <LiveRoundActions
         v-if="mayUnpublish"
+        v-model:problem="unpublishProblem"
         :event-slug="props.eventSlug"
         :round="round"
       />
+
+      <AppAlert
+        v-if="unpublishProblem !== null"
+        data-testid="live-actions-problem"
+        tone="error"
+      >
+        {{ unpublishProblem }}
+      </AppAlert>
 
       <!-- What an Organiser standing in the hall is chasing: which tables have
            not reported. The cards gain no label for it — Players read these
