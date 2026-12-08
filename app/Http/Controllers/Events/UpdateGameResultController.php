@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers\Events;
 
-use App\Actions\Events\StoreGameScores;
+use App\Actions\Events\CorrectGameResult;
 use App\Events\ResultEdited;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Events\UpdateGameResultRequest;
 use App\Http\Resources\Events\GameDetailResource;
 use App\Models\Event;
 use App\Models\Game;
-use Illuminate\Support\Facades\DB;
 use Knuckles\Scribe\Attributes\Authenticated;
 use Knuckles\Scribe\Attributes\Endpoint;
 use Knuckles\Scribe\Attributes\Group;
@@ -20,9 +19,9 @@ use Knuckles\Scribe\Attributes\UrlParam;
 #[Authenticated]
 class UpdateGameResultController extends Controller
 {
-    public function __construct(private StoreGameScores $storeGameScores) {}
+    public function __construct(private CorrectGameResult $correctGameResult) {}
 
-    #[Endpoint('Correct a Game Result', 'Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.')]
+    #[Endpoint('Correct a Game Result', 'Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. In a Knockout, once the next Round is paired, a correction that changes who went through or leaves the Game level is refused. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('game_id', 'integer', 'The id of the game.', example: 1)]
     #[Response(['data' => [
@@ -48,18 +47,10 @@ class UpdateGameResultController extends Controller
         ]],
     ]])]
     #[Response(status: 422, content: ['message' => 'There is no result on this game to correct.', 'errors' => ['game' => ['There is no result on this game to correct.']]], description: 'The scores failed validation, or the Game has no Result yet to correct: a first entry is submitted instead.')]
+    #[Response(status: 422, content: ['message' => 'Round 2 has been paired with the original winner, so this result can no longer change who went through.'], description: 'A Knockout Game whose next Round is paired, corrected so that someone else, or nobody, goes through.')]
     public function __invoke(UpdateGameResultRequest $request, Event $event, Game $game): GameDetailResource
     {
-        $scoresByAttendee = $request->scoresByAttendeeId();
-
-        DB::transaction(function () use ($game, $request, $scoresByAttendee): void {
-            $this->storeGameScores->execute($game, $scoresByAttendee);
-
-            $game->forceFill([
-                'edited_by_user_id' => $request->user()->getKey(),
-                'edited_at' => now(),
-            ])->save();
-        });
+        $this->correctGameResult->execute($game, $request->scoresByAttendeeId(), $request->user());
 
         ResultEdited::dispatch($game->refresh(), $request->user());
 

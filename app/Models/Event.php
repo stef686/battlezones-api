@@ -626,10 +626,15 @@ class Event extends Model
      * The planned Round count is what makes the denominator definite. Without
      * it a team that finished Round 3 looks complete while Round 4 has yet to
      * be generated. A Round Robin plans its schedule's length, so one left
-     * without a round count still completes.
+     * without a round count still completes. A Knockout Attendee is done once
+     * knocked out, or once they have won the final.
      */
     public function hasCompletedEveryRound(EventAttendee $attendee): bool
     {
+        if ($this->pairing_format === PairingFormat::Knockout) {
+            return $this->hasFinishedKnockout($attendee);
+        }
+
         $roundCount = $this->plannedRoundCount();
 
         if ($roundCount === null) {
@@ -651,6 +656,37 @@ class Event extends Model
             ->count('rounds.id');
 
         return $scoredRounds === $roundCount;
+    }
+
+    /**
+     * Whether this Attendee's Knockout is over: their latest Game has a
+     * winner, and it is either somebody else or it was the final. A level
+     * Game is not over until someone is named to go through.
+     */
+    private function hasFinishedKnockout(EventAttendee $attendee): bool
+    {
+        $latest = Game::query()
+            ->select('games.*')
+            ->join('rounds', 'rounds.id', '=', 'games.round_id')
+            ->where('rounds.event_id', $this->getKey())
+            ->whereHas('attendees', fn (Builder $query) => $query->whereKey($attendee->getKey()))
+            ->orderByDesc('rounds.number')
+            ->with(['round', 'attendees', 'scores'])
+            ->first();
+
+        // Scored for both sides, as the other formats count a Round complete.
+        if (! $latest instanceof Game
+            || (! $latest->is_bye && $latest->scores->pluck('event_attendee_id')->unique()->count() < 2)) {
+            return false;
+        }
+
+        $winnerId = $latest->winningAttendeeId($this->scoreTypes()->get());
+
+        if ($winnerId === null) {
+            return false;
+        }
+
+        return $winnerId !== $attendee->getKey() || $latest->round->number === $this->plannedRoundCount();
     }
 
     /**

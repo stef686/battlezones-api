@@ -1447,7 +1447,7 @@ export interface paths {
         get?: never;
         /**
          * Correct a Game Result
-         * @description Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.
+         * @description Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. In a Knockout, once the next Round is paired, a correction that changes who went through or leaves the Game level is refused. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.
          */
         put: operations["correctAGameResult"];
         /**
@@ -6464,7 +6464,6 @@ export interface operations {
                     };
                 };
             };
-            /** @description The scores failed validation, or the Game has no Result yet to correct: a first entry is submitted instead. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6475,6 +6474,8 @@ export interface operations {
                         errors?: {
                             game?: string[];
                         };
+                    } | {
+                        message?: string;
                     };
                 };
             };

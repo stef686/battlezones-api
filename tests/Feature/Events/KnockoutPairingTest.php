@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Events\DropAttendee;
 use App\Actions\Events\GenerateRoundPairings;
 use App\Actions\Events\StoreGameScores;
 use App\Enums\PairingFormat;
@@ -7,6 +8,7 @@ use App\Enums\RoundStatus;
 use App\Exceptions\CannotGeneratePairings;
 use App\Models\Event;
 use App\Models\EventAttendee;
+use App\Models\EventPoll;
 use App\Models\Game;
 use App\Models\Round;
 
@@ -246,4 +248,117 @@ test('a knockout of one entrant or none has no round count yet', function () {
     $this->actingAs(organiserOf($event))
         ->getJson(route('events.show', ['event' => $event->slug]))
         ->assertJsonPath('data.round_count', null);
+});
+
+test('an attendee whose due opponent has dropped gets a bye in their place', function () {
+    $event = knockoutEvent(8);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    [$a, $b, $c, $d] = advancingFrom($roundOne);
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($b));
+
+    $roundTwo = generatePairings($event);
+
+    expect(bracketOf($roundTwo))->toBe([[$a], [min($c, $d), max($c, $d)]])
+        ->and(gamesAndByes($roundTwo))->toBe(['games' => 1, 'byes' => 1]);
+});
+
+test('a slot emptied by two drops passes a bye on to the attendee due to meet its winner', function () {
+    $event = knockoutEvent(8);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    [$a, $b, $c, $d] = advancingFrom($roundOne);
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($a));
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($b));
+
+    $roundTwo = generatePairings($event);
+    expect(bracketOf($roundTwo))->toBe([[min($c, $d), max($c, $d)]]);
+    playKnockoutRound($roundTwo);
+
+    $final = generatePairings($event);
+
+    expect(bracketOf($final))->toBe([[min($c, $d)]])
+        ->and(gamesAndByes($final))->toBe(['games' => 0, 'byes' => 1]);
+});
+
+test('a knockout ranked on no score type says so, rather than calling every game level', function () {
+    $event = knockoutEvent(4);
+    playKnockoutRound(generatePairings($event));
+    $event->scoreTypes()->update(['ranking_order' => null]);
+
+    expect(fn () => generatePairings($event->fresh()))
+        ->toThrow(CannotGeneratePairings::class, 'No score type ranks this event');
+});
+
+test('an attendee may vote for a favourite opponent once knocked out, and the finalists once the final is played', function () {
+    $event = knockoutEvent(4);
+    $poll = EventPoll::factory()->for($event)->favouriteOpponent()->create(['votes_per_player' => 1]);
+
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    [$knockedOut, $finalist] = $roundOne->games()->with('attendees')->orderBy('table_number')->first()->attendees
+        ->sortByDesc('id')->values()->all();
+
+    expect($event->hasCompletedEveryRound($knockedOut))->toBeTrue()
+        ->and($event->hasCompletedEveryRound($finalist))->toBeFalse();
+
+    expect($poll->isOpenFor($knockedOut->memberships()->sole()->user))->toBeTrue();
+
+    playKnockoutRound(generatePairings($event));
+
+    expect($event->hasCompletedEveryRound($finalist))->toBeTrue();
+});
+
+/**
+ * A four-entrant Knockout with Round 1 played and submitted and Round 2
+ * paired: one of Round 1's Games, its winner and its loser.
+ *
+ * @return array{0: Event, 1: Game, 2: EventAttendee, 3: EventAttendee}
+ */
+function knockoutWithRoundTwoPaired(): array
+{
+    $event = knockoutEvent(4);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    $roundOne->games()->update(['submitted_at' => now()]);
+    generatePairings($event);
+
+    $game = $roundOne->games()->with('attendees')->orderBy('table_number')->first();
+    [$winner, $loser] = $game->attendees->sortBy('id')->values()->all();
+
+    return [$event, $game, $winner, $loser];
+}
+
+test('a correction that would change who went through is refused once the next round is paired', function (int $winnerScore, int $loserScore) {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $winner->id => ['victory-points' => $winnerScore],
+                $loser->id => ['victory-points' => $loserScore],
+            ],
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Round 2 has been paired with the original winner, so this result can no longer change who went through.');
+
+    expect($game->scores()->where('event_attendee_id', $winner->id)->where('event_score_type_id', $event->scoreTypes()->where('slug', 'victory-points')->value('id'))->value('value'))->toEqual(20);
+})->with([
+    'the other side winning' => [10, 20],
+    'a level game' => [15, 15],
+]);
+
+test('a correction that keeps the same winner is accepted once the next round is paired', function () {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+
+    $this->actingAs(organiserOf($event))
+        ->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $winner->id => ['victory-points' => 18],
+                $loser->id => ['victory-points' => 11],
+            ],
+        ])
+        ->assertSuccessful();
 });
