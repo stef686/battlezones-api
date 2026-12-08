@@ -3335,11 +3335,11 @@ export interface operations {
                     max_attendees?: number;
                     /** @description The Event Colour, as a lowercase #rrggbb hex. Left out or null for the platform colour. Editable later. */
                     colour?: string;
-                    /** @description How Rounds are paired. Only formats that are built are accepted: swiss, round_robin or knockout. It can never be changed. */
+                    /** @description How Rounds are paired. One of swiss, round_robin, knockout or random. It can never be changed. */
                     pairing_format: string;
                     /** @description How the Event is played. Left out or null, it runs open-ended and Players need not pick a side. */
                     settings?: {
-                        /** @description How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. Refused for a knockout, which runs as many Rounds as its field needs. */
+                        /** @description How many Rounds the Event runs, 1 to 20. Null means open-ended for Swiss and Random, and one pass of the schedule for a Round Robin; a Round Robin given more Rounds than its schedule holds starts it again from the beginning. Refused for a knockout, which runs as many Rounds as its field needs. */
                         round_count?: number;
                         /** @description Whether Players pick a side, and are paired against the other one. Refused for a knockout, and for a round_robin for now. */
                         requires_opposed_allegiance?: boolean;

@@ -4,9 +4,9 @@
  * whether Players pick a side.
  *
  * Edits a value its parent owns and never writes to the API. Every pairing
- * format is offered, but only those the API has built can be chosen; the rest
- * are disabled and say they are coming soon, rather than being accepted and
- * paired as Swiss.
+ * format the API has built can be chosen. A format added later but not yet
+ * built is shown disabled as coming soon, rather than accepted and paired as
+ * Swiss.
  */
 import { computed, useId } from 'vue';
 
