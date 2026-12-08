@@ -14,7 +14,7 @@
 import { ChevronLeft, ChevronRight, Repeat } from 'lucide-vue-next';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
@@ -25,6 +25,7 @@ import AppButton from '@/components/AppButton.vue';
 import DraftRoundActions from '@/components/DraftRoundActions.vue';
 import GameScoreTable from '@/components/GameScoreTable.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
+import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
 import { useEventPulse } from '@/composables/useEventPulse';
 import { useOpponentSwap } from '@/composables/useOpponentSwap';
@@ -32,6 +33,7 @@ import { useOpponentSwap } from '@/composables/useOpponentSwap';
 const props = defineProps<{ eventSlug: string; roundId: string }>();
 
 const client = useApiClient();
+const route = useRoute();
 const roundId = computed(() => Number(props.roundId));
 
 const { data: event } = useQuery({
@@ -128,8 +130,36 @@ const next = computed<RoundSummary | null>(() => position.value < 0 ? null : ord
  */
 const search = ref('');
 
+/**
+ * How far a Live Round has got, for whoever runs the Event: the Games still
+ * without a Result, of every Game played at a table. A Bye has nobody to
+ * report it and its scores are entered on the organise hub, so it is counted
+ * neither way.
+ */
+const reporting = computed(() => {
+  if (event.value?.viewer?.permissions.organise !== true || round.value?.status !== 'live') {
+    return null;
+  }
+
+  const tables = round.value.games.filter((game) => !game.is_bye);
+
+  return { total: tables.length, outstanding: tables.filter((game) => game.result.submitted_at === null).length };
+});
+
+/**
+ * Whether the list is down to the Games still to report. Starts on when the
+ * organise hub sent the Organiser here to chase them, and stops mattering the
+ * moment the last one is in — the switch goes, and so must the filter.
+ */
+const onlyOutstanding = ref(route.query.outstanding === '1');
+
+const filteringOutstanding = computed(() => onlyOutstanding.value && (reporting.value?.outstanding ?? 0) > 0);
+
 /** Byes first would bury the tables; they are listed after them. */
-const pairings = computed(() => [...(round.value?.games ?? [])].sort(byTable).filter(matchesSearch));
+const pairings = computed(() => [...(round.value?.games ?? [])]
+  .sort(byTable)
+  .filter((pairing) => !filteringOutstanding.value || (!pairing.is_bye && pairing.result.submitted_at === null))
+  .filter(matchesSearch));
 
 const nothingMatched = computed(() => (round.value?.games.length ?? 0) > 0 && pairings.value.length === 0);
 
@@ -270,6 +300,27 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
         :swappable="event?.pairing_format !== 'round_robin'"
         :swap-sending="swap.sending.value"
       />
+
+      <!-- What an Organiser standing in the hall is chasing: which tables have
+           not reported. The cards gain no label for it — Players read these
+           too — so the list filters down to them instead. -->
+      <div
+        v-if="reporting !== null && reporting.total > 0"
+        class="flex items-center justify-between gap-3"
+      >
+        <p
+          data-testid="report-summary"
+          class="text-sm text-muted-foreground-1"
+        >
+          {{ reporting.outstanding === 0 ? `All ${reporting.total} reported` : `${reporting.outstanding} of ${reporting.total} still to report` }}
+        </p>
+        <SwitchField
+          v-if="reporting.outstanding > 0"
+          v-model="onlyOutstanding"
+          label="Show only those"
+          testid="only-outstanding"
+        />
+      </div>
 
       <!-- The placeholder carries what a label and a hint used to, because
            this is one field on a screen whose whole job is the list beneath

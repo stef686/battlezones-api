@@ -10,11 +10,13 @@ import { useId } from 'vue';
 
 withDefaults(defineProps<{
   label: string;
-  hint: string;
+  /** What switching it does, where the label alone does not say. */
+  hint?: string;
   testid: string;
   disabled?: boolean;
   errors?: string[];
 }>(), {
+  hint: undefined,
   disabled: false,
   errors: () => [],
 });
@@ -36,6 +38,7 @@ const hintId = useId();
           {{ label }}
         </label>
         <p
+          v-if="hint !== undefined"
           :id="hintId"
           class="mt-1 text-sm text-muted-foreground"
         >
@@ -50,7 +53,7 @@ const hintId = useId();
           role="switch"
           :checked="model"
           :disabled="disabled"
-          :aria-describedby="hintId"
+          :aria-describedby="hint === undefined ? undefined : hintId"
           :data-testid="testid"
           class="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
           @change="model = ($event.target as HTMLInputElement).checked"
