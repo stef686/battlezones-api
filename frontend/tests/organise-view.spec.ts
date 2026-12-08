@@ -7,6 +7,7 @@ import type { Router } from 'vue-router';
 import { createApiClient } from '@/api';
 import { keys } from '@/api/keys';
 import { InMemoryTokenStorage } from '@/api/token-storage';
+import AppLinkRow from '@/components/AppLinkRow.vue';
 import { createAppRouter } from '@/router';
 import { useSessionStore } from '@/stores/session';
 import OrganiseView from '@/views/OrganiseView.vue';
@@ -1005,5 +1006,102 @@ describe('publishing every round of a round robin', () => {
         await flushPromises();
 
         expect(view.find('[data-testid="publish-all-card"]').exists()).toBe(false);
+    });
+});
+
+describe('pairing the next round', () => {
+    const GENERATE = `POST /api/events/${EVENT_SLUG}/rounds`;
+
+    function round(id: number, number: number, status: 'draft' | 'live', isCurrent = false) {
+        return { id, number, name: null, status, is_current: isCurrent };
+    }
+
+    function withRounds(rounds: unknown[], event: Record<string, unknown> = {}) {
+        const body = eventBody(true, 3);
+
+        return {
+            [`GET /api/events/${EVENT_SLUG}/rounds/1`]: {
+                status: 200,
+                body: { data: { ...round(1, 1, 'live', true), score_types: [], games: [] } },
+            },
+            [`GET /api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: { data: rounds } },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: { data: { current_round: null, rounds: 'a', standings: null, polls: null } } },
+            [`/api/events/${EVENT_SLUG}/flags`]: { status: 200, body: { data: [] } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...body.data, pairing_format: 'swiss', ...event } } },
+        };
+    }
+
+    it('pairs the round after the latest, and opens the draft to review', async () => {
+        const fetch = stubApi({
+            ...withRounds([round(1, 1, 'live', true)]),
+            [GENERATE]: { status: 201, body: { data: { ...round(2, 2, 'draft'), score_types: [], games: [] } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        const button = view.get('[data-testid="pair-next-round"]');
+        expect(button.text()).toBe('Pair Round 2');
+
+        await button.trigger('click');
+        await flushPromises();
+
+        const call = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/rounds') && init?.method === 'POST');
+        expect(call).toBeDefined();
+        await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('round'));
+        expect(router.currentRoute.value.params.roundId).toBe('2');
+    });
+
+    it('shows the refusal on the hub when the api will not pair it', async () => {
+        stubApi({
+            ...withRounds([round(1, 1, 'live', true)]),
+            [GENERATE]: { status: 422, body: { message: 'Round 1 still has results outstanding.' } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="pair-next-round"]').trigger('click');
+        await flushPromises();
+
+        expect(view.get('[data-testid="pair-next-round-problem"]').text()).toContain('Round 1 still has results outstanding.');
+        expect(router.currentRoute.value.name).toBe('organise');
+    });
+
+    it('leads the rounds row to a draft waiting to be published, and marks it outstanding', async () => {
+        stubApi(withRounds([round(1, 1, 'live', true), round(2, 2, 'draft')]));
+
+        const view = mountView();
+        await flushPromises();
+
+        const row = view.findAllComponents(AppLinkRow).find((link) => link.props('testid') === 'rounds-link');
+
+        expect(row?.text()).toContain('Round 2 \u00b7 draft, not published');
+        expect(row?.props('outstanding')).toBe(true);
+        expect(row?.get('a').attributes('href')).toBe(`/events/${EVENT_SLUG}/rounds/2`);
+    });
+
+    it('offers round 1 on a published event with no rounds yet', async () => {
+        stubApi(withRounds([]));
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="pair-next-round"]').text()).toBe('Pair Round 1');
+    });
+
+    it.each([
+        ['while the event is a draft', [], { status: 'draft' }],
+        ['on a cancelled event', [round(1, 1, 'live', true)], { status: 'cancelled' }],
+        ['while a round is waiting to be published', [round(1, 1, 'live', true), round(2, 2, 'draft')], {}],
+        ['once every round has been paired', [round(1, 1, 'live'), round(2, 2, 'live'), round(3, 3, 'live', true)], {}],
+    ])('is not offered %s', async (_case, rounds, event) => {
+        stubApi(withRounds(rounds, event));
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="rounds-link"]').exists()).toBe(true);
+        expect(view.find('[data-testid="pair-next-round"]').exists()).toBe(false);
     });
 });

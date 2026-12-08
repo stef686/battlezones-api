@@ -15,6 +15,7 @@ import AppLinkRow from '@/components/AppLinkRow.vue';
 import InviteCaptainForm from '@/components/InviteCaptainForm.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import OutstandingInvites from '@/components/OutstandingInvites.vue';
+import PairNextRound from '@/components/PairNextRound.vue';
 import PublishAllRoundsCard from '@/components/PublishAllRoundsCard.vue';
 import PublishEventCard from '@/components/PublishEventCard.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
@@ -85,6 +86,12 @@ const formatState = computed(() => {
 const live = computed(() => (rounds.value ?? []).find((round) => round.is_current) ?? null);
 
 /**
+ * A Round paired and not yet published: until it is, Players have nothing new
+ * to play, so it is what the Rounds row leads to and says is outstanding.
+ */
+const draft = computed(() => (rounds.value ?? []).find((round) => round.status === 'draft') ?? null);
+
+/**
  * The Round being played is read in full so the row that leads to it can say
  * how many tables are still out, and so its Byes can be scored here.
  */
@@ -104,6 +111,10 @@ const outstanding = computed(() => (liveDetail.value?.games ?? [])
  * how many tables are still out, or that they have all reported.
  */
 const roundState = computed(() => {
+  if (draft.value !== null) {
+    return `${title(draft.value)} · draft, not published`;
+  }
+
   if (live.value === null) {
     return 'Nothing being played';
   }
@@ -265,10 +276,12 @@ const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : [
              is standing there asking, so the row says it rather than making
              them open the Round to find out. -->
         <AppLinkRow
-          :to="{ name: 'rounds', params: { eventSlug: props.eventSlug } }"
+          :to="draft === null
+            ? { name: 'rounds', params: { eventSlug: props.eventSlug } }
+            : { name: 'round', params: { eventSlug: props.eventSlug, roundId: draft.id } }"
           label="Rounds"
           :value="roundState"
-          :outstanding="outstanding.length > 0"
+          :outstanding="draft !== null || outstanding.length > 0"
           testid="rounds-link"
         />
 
@@ -280,6 +293,14 @@ const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : [
           testid="flags-link"
         />
       </ul>
+
+      <!-- Beside the Rounds row it adds to. Its own rules say when it is
+           offered; a Round Robin's Organiser sees it beside Publish all. -->
+      <PairNextRound
+        v-if="rounds !== undefined"
+        :event="event"
+        :rounds="rounds"
+      />
 
       <!-- A Round Robin's pairings never wait on results, so its Organiser
            may put the whole schedule out at once. -->

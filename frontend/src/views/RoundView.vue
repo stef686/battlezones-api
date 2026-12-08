@@ -18,9 +18,10 @@ import { RouterLink } from 'vue-router';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchEvent } from '@/api/events';
+import { fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
 import { byNumber, fetchRound, fetchRounds, listedColumns, roundTitle, tableLabel, type Pairing, type RoundSummary } from '@/api/rounds';
+import DraftRoundActions from '@/components/DraftRoundActions.vue';
 import GameScoreTable from '@/components/GameScoreTable.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import TextField from '@/components/TextField.vue';
@@ -59,6 +60,12 @@ const { data: rounds } = useQuery({
 const missing = computed(() => error.value instanceof ApiError && error.value.kind === 'not_found');
 
 const title = computed(() => round.value === undefined ? 'Round' : roundTitle(round.value));
+
+/**
+ * Whether this reader acts on the Round as well as reads it. Players are never
+ * sent a Draft; an Organiser of a Cancelled Event is, and only reads it.
+ */
+const mayChange = computed(() => organiserMayChange(event.value));
 
 const ordered = computed(() => byNumber(rounds.value ?? []));
 const position = computed(() => ordered.value.findIndex((sibling) => sibling.id === roundId.value));
@@ -206,6 +213,12 @@ const columns = computed(() => listedColumns(round.value?.score_types ?? []));
           <ChevronRight class="size-6 shrink-0" />
         </span>
       </header>
+
+      <DraftRoundActions
+        v-if="mayChange && round.status === 'draft'"
+        :event-slug="props.eventSlug"
+        :round="round"
+      />
 
       <!-- The placeholder carries what a label and a hint used to, because
            this is one field on a screen whose whole job is the list beneath
