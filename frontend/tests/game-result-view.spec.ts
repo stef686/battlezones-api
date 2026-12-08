@@ -290,6 +290,21 @@ describe('correcting a game\'s result', () => {
         await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('game'));
     });
 
+    it('says why a knockout correction was refused and stays on the form', async () => {
+        stubScored(SUBMITTED, {
+            [`PUT /api/events/${EVENT_SLUG}/games/18/result`]: { status: 422, body: { message: 'The next round is under way with the original winner.' } },
+        });
+
+        const view = await mountView();
+
+        await view.get('[data-testid="score-input-10-victory-points"]').setValue('90');
+        await view.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(view.get('[data-testid="game-result-problem"]').text()).toBe('The next round is under way with the original winner.');
+        expect(router.currentRoute.value.name).not.toBe('game');
+    });
+
     it('shows an open flag above the inputs: why, by whom and when', async () => {
         stubScored({ ...SUBMITTED, is_flagged: true, flag: FLAG });
 

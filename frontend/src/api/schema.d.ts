@@ -1447,7 +1447,7 @@ export interface paths {
         get?: never;
         /**
          * Correct a Game Result
-         * @description Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. In a Knockout, once the next Round is paired, a correction that changes who went through or leaves the Game level is refused. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.
+         * @description Organisers only, at any point and in any Round, once the Game has a Result: a first entry is a submission. In a Knockout, a correction that changes who went through, or leaves the Game level with nobody named, pairs the next Round again while it is a Draft, and is refused once it is Live (unpublish it first) or has results. One that keeps the same winner is always accepted. Correcting is separate from resolving a flag: an Organiser who corrects a result still has to close the flag, and one who finds the result was right can close it without touching the scores.
          */
         put: operations["correctAGameResult"];
         /**
@@ -1476,7 +1476,7 @@ export interface paths {
         get?: never;
         /**
          * Name who goes through from a level Knockout Game
-         * @description Any Organiser. Only on a Knockout Game with a Result that is level on every ranked Score Type, and only until the next Round is paired; the choice can change freely until then. The Result itself is untouched and still stands as a draw. The next Round cannot be paired until every level Game in the Round has someone named.
+         * @description Any Organiser. Only on a Knockout Game with a Result that is level on every ranked Score Type, until the next Round is Live: changing it while that Round is a Draft pairs it again with the new choice, and once it is Live or has results the change is refused. The Result itself is untouched and still stands as a draw. The next Round cannot be paired until every level Game in the Round has someone named.
          */
         put: operations["nameWhoGoesThroughFromALevelKnockoutGame"];
         post?: never;
@@ -6788,7 +6788,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round has been paired; or the Attendee is not one of the two in the Game. */
+            /** @description Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round is Live or has results; or the Attendee is not one of the two in the Game. */
             422: {
                 headers: {
                     [name: string]: unknown;

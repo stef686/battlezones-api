@@ -21,7 +21,7 @@ class UpdateGameAdvancingController extends Controller
 {
     public function __construct(private NameAdvancingAttendee $nameAdvancingAttendee) {}
 
-    #[Endpoint('Name who goes through from a level Knockout Game', 'Any Organiser. Only on a Knockout Game with a Result that is level on every ranked Score Type, and only until the next Round is paired; the choice can change freely until then. The Result itself is untouched and still stands as a draw. The next Round cannot be paired until every level Game in the Round has someone named.')]
+    #[Endpoint('Name who goes through from a level Knockout Game', 'Any Organiser. Only on a Knockout Game with a Result that is level on every ranked Score Type, until the next Round is Live: changing it while that Round is a Draft pairs it again with the new choice, and once it is Live or has results the change is refused. The Result itself is untouched and still stands as a draw. The next Round cannot be paired until every level Game in the Round has someone named.')]
     #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
     #[UrlParam('game_id', 'integer', 'The id of the game.', example: 1)]
     #[Response(['data' => [
@@ -51,7 +51,7 @@ class UpdateGameAdvancingController extends Controller
     #[ResponseField('data.advancing.attendee_id', 'integer', 'The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice.', nullable: true)]
     #[ResponseField('data.advancing.needs_choice', 'boolean', 'Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through.')]
     #[ResponseField('data.advancing.is_choice_open', 'boolean', 'Whether that choice can still be made or changed: true until the next Round is paired.')]
-    #[Response(status: 422, content: ['message' => 'This game is not level, so its result already says who goes through.'], description: 'Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round has been paired; or the Attendee is not one of the two in the Game.')]
+    #[Response(status: 422, content: ['message' => 'This game is not level, so its result already says who goes through.'], description: 'Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round is Live or has results; or the Attendee is not one of the two in the Game.')]
     public function __invoke(UpdateGameAdvancingRequest $request, Event $event, Game $game): GameDetailResource
     {
         $game = $this->nameAdvancingAttendee->execute($game, $request->integer('attendee_id'));
