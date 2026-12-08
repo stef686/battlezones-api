@@ -601,3 +601,110 @@ describe('publishing a draft', () => {
         expect(view.find('[data-testid="publish-card"]').exists()).toBe(false);
     });
 });
+
+describe('inviting a captain', () => {
+    const INVITE_PATH = `/api/events/${EVENT_SLUG}/invites`;
+
+    function inviteBody(name: string | null) {
+        return {
+            data: {
+                id: 7,
+                role: 'captain',
+                email: 'ada@example.com',
+                name,
+                is_claimed: false,
+                attendee_id: null,
+                event: { slug: EVENT_SLUG, name: 'London Grand Tournament', starts_at: null, ends_at: null },
+                expires_at: null,
+                revoked_at: null,
+            },
+        };
+    }
+
+    it('sends the invite to the address and name given, and says who it went to', async () => {
+        const fetch = stubApi({
+            [INVITE_PATH]: { status: 201, body: inviteBody('Ada Lovelace') },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="invite-captain-email"]').setValue('ada@example.com');
+        await view.get('[data-testid="invite-captain-name"]').setValue('Ada Lovelace');
+        await view.get('[data-testid="invite-captain-form"]').trigger('submit');
+        await flushPromises();
+
+        const sent = fetch.mock.calls.find(([url]) => String(url).endsWith(INVITE_PATH));
+        expect(sent?.[1]?.method).toBe('POST');
+        expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ email: 'ada@example.com', name: 'Ada Lovelace' });
+
+        expect(view.get('[data-testid="invite-captain-sent"]').text()).toBe('Invite sent to Ada Lovelace.');
+        expect(view.get<HTMLInputElement>('[data-testid="invite-captain-email"]').element.value).toBe('');
+    });
+
+    it('names the address when no name was given, and sends none', async () => {
+        const fetch = stubApi({
+            [INVITE_PATH]: { status: 201, body: inviteBody(null) },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="invite-captain-email"]').setValue('ada@example.com');
+        await view.get('[data-testid="invite-captain-form"]').trigger('submit');
+        await flushPromises();
+
+        const sent = fetch.mock.calls.find(([url]) => String(url).endsWith(INVITE_PATH));
+        expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ email: 'ada@example.com' });
+        expect(view.get('[data-testid="invite-captain-sent"]').text()).toBe('Invite sent to ada@example.com.');
+    });
+
+    it('puts an address the api refuses under the email field', async () => {
+        stubApi({
+            [INVITE_PATH]: {
+                status: 422,
+                body: { message: 'The email field must be a valid email address.', errors: { email: ['The email field must be a valid email address.'] } },
+            },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody() },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="invite-captain-email"]').setValue('not-an-address');
+        await view.get('[data-testid="invite-captain-form"]').trigger('submit');
+        await flushPromises();
+
+        expect(view.get('[data-testid="invite-captain-form"]').text()).toContain('The email field must be a valid email address.');
+        expect(view.find('[data-testid="invite-captain-sent"]').exists()).toBe(false);
+    });
+
+    it('says why a draft cannot invite anybody yet', async () => {
+        stubApi({
+            [INVITE_PATH]: { status: 422, body: { message: 'Publish the event first.' } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, status: 'draft' } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="invite-captain-email"]').setValue('ada@example.com');
+        await view.get('[data-testid="invite-captain-form"]').trigger('submit');
+        await flushPromises();
+
+        expect(view.get('[data-testid="invite-captain-error"]').text()).toBe('Publish the event first.');
+    });
+
+    it('is not offered on a cancelled event', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...eventBody().data, status: 'cancelled' } } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="invite-captain-form"]').exists()).toBe(false);
+    });
+});

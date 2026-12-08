@@ -12,6 +12,7 @@ import { conflictingGame, correctGameResult, submitResult, type Scores } from '@
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import AppLinkRow from '@/components/AppLinkRow.vue';
+import InviteCaptainForm from '@/components/InviteCaptainForm.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
 import PublishEventCard from '@/components/PublishEventCard.vue';
 import ResultScoreInputs from '@/components/ResultScoreInputs.vue';
@@ -197,7 +198,7 @@ async function scoreBye(pairing: Pairing): Promise<void> {
 }
 
 /** Byes in the Round being played, which are what an Organiser has to score. */
-/** Settings, the format and Bye scores all write, so a Cancelled Event offers none of them. */
+/** Settings, the format, Bye scores and Invites all write, so a Cancelled Event offers none of them. */
 const mayChange = computed(() => organiserMayChange(event.value));
 
 const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : []).filter((game) => game.is_bye));
@@ -323,6 +324,13 @@ const byes = computed(() => (mayChange.value ? liveDetail.value?.games ?? [] : [
       >
         {{ problem }}
       </AppAlert>
+
+      <!-- Below the running of the Round: inviting is done before an Event
+           and between Rounds, scoring a Bye while one is being played. -->
+      <InviteCaptainForm
+        v-if="mayChange"
+        :event-slug="props.eventSlug"
+      />
     </template>
   </main>
 </template>

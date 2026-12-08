@@ -566,6 +566,23 @@ export function amendMember(
     ).then((response) => response.data);
 }
 
+/**
+ * Invite a Captain to enter the Event and register their party.
+ *
+ * Named by address, as a partner is: the API emails a fresh credential to an
+ * address with no account behind it, and a notice to one that has.
+ */
+export function inviteCaptain(
+    client: ApiClient,
+    slug: string,
+    invitee: { email: string; name?: string | null },
+): Promise<unknown> {
+    return client.post(`${eventPath(slug)}/invites`, {
+        email: invitee.email,
+        ...(invitee.name === undefined || invitee.name === null || invitee.name === '' ? {} : { name: invitee.name }),
+    });
+}
+
 /** A fresh invitation to the address already on file, for a partner who never answered. */
 export function resendMemberInvite(
     client: ApiClient,
