@@ -1064,6 +1064,88 @@ describe('an organiser reviewing a draft round', () => {
         expect(queryClient.getQueryState(keys.myGame(EVENT_SLUG))?.isInvalidated).toBe(true);
     });
 
+    describe('pairing it again', () => {
+        const REGENERATE = `/api/events/${EVENT_SLUG}/rounds/4/regenerate`;
+
+        const REPAIRED = draftRound({
+            games: [
+                {
+                    id: 30,
+                    table_number: 1,
+                    is_bye: false,
+                    is_rematch: false,
+                    result: { submitted_at: null, is_flagged: false },
+                    attendees: [
+                        { id: 9, name: 'Sons of Terra', is_winner: false, members: [], scores: {} },
+                        { id: 12, name: 'First Table', is_winner: false, members: [], scores: {} },
+                    ],
+                },
+            ],
+        });
+
+        function routes(regenerate: { status: number; body?: unknown }) {
+            return {
+                [REGENERATE]: regenerate,
+                [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: draftRound() },
+                [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: DRAFT_ROUNDS },
+                [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: PULSE },
+                [`/api/events/${EVENT_SLUG}`]: { status: 200, body: organiserEvent() },
+            };
+        }
+
+        it('replaces the pairing in place after asking, and says so', async () => {
+            const fetch = stubApi(routes({ status: 200, body: REPAIRED }));
+
+            const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+            await flushPromises();
+
+            await view.get('[data-testid="pair-again"]').trigger('click');
+
+            const dialog = view.get('[data-testid="pair-again-confirm"]');
+            expect(dialog.get('h2').text()).toBe('Pair Round 2 again?');
+            expect(dialog.text()).toContain('Any swaps you\'ve made will be lost.');
+
+            await view.get('[data-testid="pair-again-confirm-confirm"]').trigger('click');
+            await flushPromises();
+
+            expect(fetch.mock.calls.some(([url, init]) => String(url).endsWith('/rounds/4/regenerate') && init?.method === 'POST')).toBe(true);
+            expect(view.find('[data-testid="pairing-30"]').exists()).toBe(true);
+            expect(view.find('[data-testid="pairing-19"]').exists()).toBe(false);
+            expect(view.get('[data-testid="draft-summary"]').text()).toBe('1 game \u00b7 0 byes');
+            expect(view.get('[data-testid="paired-again"]').text()).toBe('Paired again');
+            expect(view.get('[data-testid="paired-again"]').attributes('role')).toBe('status');
+        });
+
+        it('leaves the pairing alone when the organiser thinks better of it', async () => {
+            const fetch = stubApi(routes({ status: 200, body: REPAIRED }));
+
+            const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+            await flushPromises();
+
+            await view.get('[data-testid="pair-again"]').trigger('click');
+            await view.get('[data-testid="pair-again-confirm-cancel"]').trigger('click');
+            await flushPromises();
+
+            expect(fetch.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+            expect(view.find('[data-testid="pairing-19"]').exists()).toBe(true);
+        });
+
+        it('shows the refusal and keeps the pairing on screen', async () => {
+            stubApi(routes({ status: 422, body: { message: 'There are too few Attendees to pair a Round.' } }));
+
+            const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+            await flushPromises();
+
+            await view.get('[data-testid="pair-again"]').trigger('click');
+            await view.get('[data-testid="pair-again-confirm-confirm"]').trigger('click');
+            await flushPromises();
+
+            expect(view.get('[data-testid="draft-actions-problem"]').text()).toContain('There are too few Attendees to pair a Round.');
+            expect(view.find('[data-testid="pairing-19"]').exists()).toBe(true);
+            expect(view.find('[data-testid="paired-again"]').exists()).toBe(false);
+        });
+    });
+
     it('does nothing when the organiser thinks better of it', async () => {
         const fetch = stubApi({
             [`/api/events/${EVENT_SLUG}/rounds/4`]: { status: 200, body: draftRound() },

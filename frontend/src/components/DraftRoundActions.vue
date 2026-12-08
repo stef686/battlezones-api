@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * What an Organiser does with a Draft Round, under its header on the Round
- * screen: read what it holds, then publish it.
+ * screen: read what it holds, pair it again if it is wrong, then publish it.
  *
  * It lives on the screen Players see rather than on one of its own, so what
  * an Organiser publishes is exactly what they reviewed.
@@ -10,6 +10,11 @@
  * though it can be undone. The Organiser stays where they are afterwards; the
  * Round, the list of Rounds and the Event are all read again, because
  * publishing the first Round may be what starts the Event.
+ *
+ * Pairing again replaces the Games with a fresh Pairing of the field as it
+ * stands, keeping the Round's number and place. A Draft Round is always the
+ * latest, so it is always offered; anything the API refuses leaves the shown
+ * Pairing as it was.
  */
 import { useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -17,7 +22,7 @@ import { computed, ref } from 'vue';
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import { keys } from '@/api/keys';
-import { publishRound, roundTitle, type RoundDetail } from '@/api/rounds';
+import { publishRound, regenerateRound, roundTitle, type RoundDetail } from '@/api/rounds';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
@@ -32,7 +37,14 @@ const queryClient = useQueryClient();
 
 const confirming = ref(false);
 const publishing = ref(false);
+const confirmingRepair = ref(false);
+const repairing = ref(false);
+/** Said once the new Pairing is on screen, since it replaces the old in place. */
+const repaired = ref(false);
 const problem = ref<string | null>(null);
+
+/** One request at a time: publishing a Pairing being replaced would race it. */
+const busy = computed(() => publishing.value || repairing.value);
 
 const title = computed(() => roundTitle(props.round));
 
@@ -62,6 +74,7 @@ function counted(count: number, one: string, many = `${one}s`): string {
 async function publish(): Promise<void> {
   publishing.value = true;
   problem.value = null;
+  repaired.value = false;
 
   try {
     const published = await publishRound(client, props.eventSlug, props.round.id);
@@ -81,12 +94,31 @@ async function publish(): Promise<void> {
     publishing.value = false;
   }
 }
+
+async function pairAgain(): Promise<void> {
+  repairing.value = true;
+  problem.value = null;
+  repaired.value = false;
+
+  try {
+    const paired = await regenerateRound(client, props.eventSlug, props.round.id);
+
+    // The Round keeps its id, number and status, so nothing but its own
+    // detail changed and the list of Rounds is left as it is.
+    queryClient.setQueryData(keys.round(props.eventSlug, props.round.id), paired);
+    repaired.value = true;
+  } catch (caught) {
+    problem.value = caught instanceof ApiError ? caught.message : 'The round could not be paired again.';
+  } finally {
+    repairing.value = false;
+  }
+}
 </script>
 
 <template>
   <section
     data-testid="draft-actions"
-    aria-label="Publish this round"
+    aria-label="Review this round"
     class="flex flex-col gap-3"
   >
     <p
@@ -100,12 +132,31 @@ async function publish(): Promise<void> {
          hall with a phone in one hand. -->
     <AppButton
       data-testid="publish-round"
-      :disabled="publishing"
+      :disabled="busy"
       block
       @click="confirming = true"
     >
       {{ publishing ? 'Publishing…' : `Publish ${title}` }}
     </AppButton>
+
+    <AppButton
+      data-testid="pair-again"
+      variant="secondary"
+      :disabled="busy"
+      block
+      @click="confirmingRepair = true"
+    >
+      {{ repairing ? 'Pairing…' : 'Pair again' }}
+    </AppButton>
+
+    <p
+      v-if="repaired"
+      data-testid="paired-again"
+      role="status"
+      class="text-center text-sm text-success"
+    >
+      Paired again
+    </p>
 
     <AppAlert
       v-if="problem !== null"
@@ -124,6 +175,16 @@ async function publish(): Promise<void> {
       @confirm="publish"
     >
       Players see their pairings and are told now.
+    </ConfirmDialog>
+
+    <ConfirmDialog
+      v-model:open="confirmingRepair"
+      :title="`Pair ${title} again?`"
+      confirm-label="Pair again"
+      testid="pair-again-confirm"
+      @confirm="pairAgain"
+    >
+      Any swaps you've made will be lost.
     </ConfirmDialog>
   </section>
 </template>
