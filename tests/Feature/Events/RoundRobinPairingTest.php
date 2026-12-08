@@ -443,7 +443,7 @@ test('an opposed round robin meets every loyalist with every traitor exactly onc
     expect($meetings)->toHaveCount(9)
         ->and(array_unique($meetings))->toHaveCount(9)
         ->and(collect($rounds)->flatMap(fn (Round $round): array => byesIn($round))->all())->toBe([])
-        ->and(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'Every Attendee has met every other');
+        ->and(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'Every Loyalist has met every Traitor.');
 });
 
 test('an uneven opposed round robin runs as long as the larger side, its surplus on byes each round', function () {
@@ -459,7 +459,7 @@ test('an uneven opposed round robin runs as long as the larger side, its surplus
         ->and($byes->every(fn (array $sittingOut): bool => count($sittingOut) === 2))->toBeTrue()
         ->and($byes->flatten()->diff($loyalists)->all())->toBe([])
         ->and($byes->flatten()->countBy()->values()->unique()->all())->toBe([2])
-        ->and(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'Every Attendee has met every other');
+        ->and(fn () => generatePairings($event))->toThrow(CannotGeneratePairings::class, 'Every Loyalist has met every Traitor.');
 });
 
 test('an opposed round robin says it runs as many rounds as its larger side', function () {
@@ -512,4 +512,60 @@ test('a dropped attendee in an opposed round robin strands their scheduled oppon
         ->and($loyalists)->toContain(byesIn($round)[0])
         ->and(collect(pairingsOf($round))->flatten())->not->toContain($traitors[0])
         ->and(opposedMeetings([$round], $loyalists))->toHaveCount(1);
+});
+
+test('an opposed round robin stops pairing once every attendee left standing is on one side', function () {
+    [$event, , $traitors] = opposedRoundRobin(2, 2);
+    playSchedule($event, 1);
+
+    foreach ($traitors as $traitor) {
+        app(DropAttendee::class)->execute(EventAttendee::findOrFail($traitor));
+    }
+
+    expect(fn () => generatePairings($event))
+        ->toThrow(CannotGeneratePairings::class, 'Every Attendee shares one Allegiance');
+});
+
+test('round 1 of an opposed round robin cannot be published once an allegiance has changed under it', function (Closure $switch) {
+    [$event, $loyalists, $traitors] = opposedRoundRobin(3, 2);
+    $round = generatePairings($event);
+    $organiser = organiserOf($event);
+
+    $switch($round, $loyalists, $traitors);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.rounds.publish', ['event' => $event->slug, 'round' => $round->id]))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'An Allegiance has changed since this round was paired. Pair it again before publishing.');
+
+    expect($round->refresh()->status)->toBe(RoundStatus::Draft);
+
+    $again = app(GenerateRoundPairings::class)->regenerate($round);
+
+    $this->actingAs($organiser)
+        ->postJson(route('events.rounds.publish', ['event' => $event->slug, 'round' => $again->id]))
+        ->assertSuccessful();
+})->with([
+    'a traitor in a game turns loyalist, sitting one side against itself' => [function (Round $round, array $loyalists, array $traitors): void {
+        EventAttendee::findOrFail($traitors[0])->update(['allegiance' => Allegiance::Loyalist]);
+    }],
+    'the loyalist on a bye turns traitor, so the sides no longer give this round' => [function (Round $round): void {
+        EventAttendee::findOrFail(byesIn($round)[0])->update(['allegiance' => Allegiance::Traitor]);
+    }],
+]);
+
+test('no round of an opposed event is published with a game one side plays against itself', function () {
+    $event = pairableEvent(['requires_opposed_allegiance' => true]);
+    [$loyalist] = EventAttendee::factory()->count(2)->for($event)->withMember()->create(['allegiance' => Allegiance::Loyalist])->all();
+    EventAttendee::factory()->count(2)->for($event)->withMember()->create(['allegiance' => Allegiance::Traitor]);
+    $round = generatePairings($event);
+
+    $opponent = $round->games()->whereHas('attendees', fn ($query) => $query->whereKey($loyalist->id))->sole()
+        ->attendees()->whereKeyNot($loyalist->id)->sole();
+    $opponent->update(['allegiance' => Allegiance::Loyalist]);
+
+    $this->actingAs(organiserOf($event))
+        ->postJson(route('events.rounds.publish', ['event' => $event->slug, 'round' => $round->id]))
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'An Allegiance has changed since this round was paired. Pair it again before publishing.');
 });
