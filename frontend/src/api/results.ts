@@ -49,7 +49,22 @@ export interface Game {
          */
         flag?: OpenFlag | null;
     };
+    /** Who goes through from a Knockout Game; null in any other format. */
+    advancing?: GameAdvancing | null;
     attendees: GameAttendee[];
+}
+
+/**
+ * Who goes through from a Knockout Game. `needs_choice` marks a played Game
+ * level on every ranked Score Type: an Organiser names `attendee_id`, which
+ * stays null until they do, and the Result still stands as a draw.
+ * `is_choice_open` says the choice can still be made or changed, which stops
+ * once the next Round is paired.
+ */
+export interface GameAdvancing {
+    attendee_id: number | null;
+    needs_choice: boolean;
+    is_choice_open: boolean;
 }
 
 /**
@@ -186,6 +201,15 @@ export function correctGameResult(
     scores: Scores,
 ): Promise<Game> {
     return client.put<{ data: Game }>(`/api/events/${eventSlug}/games/${gameId}/result`, { scores: scoresForRequest(scores) })
+        .then((response) => response.data);
+}
+
+/**
+ * Name who goes through from a level Knockout Game. Any Organiser may, until
+ * the next Round is paired; the API refuses it on any Game its Result decides.
+ */
+export function nameAdvancing(client: ApiClient, eventSlug: string, gameId: number, attendeeId: number): Promise<Game> {
+    return client.put<{ data: Game }>(`/api/events/${encodeURIComponent(eventSlug)}/games/${gameId}/advancing`, { attendee_id: attendeeId })
         .then((response) => response.data);
 }
 

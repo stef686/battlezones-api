@@ -14,7 +14,7 @@
  * them is the whole cost of a doubles Event.
  */
 import { ChevronLeft, Pencil } from 'lucide-vue-next';
-import { useQuery } from '@tanstack/vue-query';
+import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 
@@ -22,7 +22,7 @@ import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import { fetchEvent, organiserMayChange } from '@/api/events';
 import { keys } from '@/api/keys';
-import { acceptsFirstResult, fetchGame, type GameAttendee, type GameMember } from '@/api/results';
+import { acceptsFirstResult, fetchGame, nameAdvancing, type GameAttendee, type GameMember } from '@/api/results';
 import { roundTitle, tableLabel } from '@/api/rounds';
 import GameScoreTable from '@/components/GameScoreTable.vue';
 import TabStrip from '@/components/TabStrip.vue';
@@ -32,6 +32,7 @@ import { useEventPulse } from '@/composables/useEventPulse';
 const props = defineProps<{ eventSlug: string; gameId: string }>();
 
 const client = useApiClient();
+const queryClient = useQueryClient();
 const gameId = computed(() => Number(props.gameId));
 
 const { data: event } = useQuery({
@@ -60,6 +61,41 @@ const hasResult = computed(() => game.value?.result.submitted_at != null);
 const mayEnterResult = computed(() => organiserMayChange(event.value)
   && game.value !== undefined
   && (hasResult.value || acceptsFirstResult(game.value, event.value?.status)));
+
+/**
+ * A level Knockout Game: its Result is a draw, and an Organiser names who
+ * goes through. Everyone is told it is waiting, then who was named.
+ */
+const advancing = computed(() => (game.value?.advancing?.needs_choice === true ? game.value.advancing : null));
+
+const advancingName = computed(() => teams.value
+  .find((team) => team.id === advancing.value?.attendee_id)?.name ?? null);
+
+/** Offered while the API would take the choice, never hidden with CSS. */
+const mayNameAdvancing = computed(() => organiserMayChange(event.value) && advancing.value?.is_choice_open === true);
+
+const naming = ref(false);
+const namingProblem = ref<string | null>(null);
+
+async function chooseAdvancing(attendeeId: number): Promise<void> {
+  if (game.value === undefined || naming.value) {
+    return;
+  }
+
+  naming.value = true;
+  namingProblem.value = null;
+
+  try {
+    const named = await nameAdvancing(client, props.eventSlug, game.value.id, attendeeId);
+
+    queryClient.setQueryData(keys.game(props.eventSlug, named.id), named);
+    await queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) });
+  } catch (caught) {
+    namingProblem.value = caught instanceof ApiError ? caught.message : 'That could not be saved.';
+  } finally {
+    naming.value = false;
+  }
+}
 
 // A Game in a Draft Round and one that does not exist both answer 404 here.
 const missing = computed(() => error.value instanceof ApiError && error.value.kind === 'not_found');
@@ -182,6 +218,47 @@ function isRevealed(member: GameMember): boolean {
           :columns="game.score_types"
         />
       </div>
+
+      <section
+        v-if="advancing"
+        data-testid="game-advancing"
+        class="flex flex-col gap-3 rounded-xl border border-card-line bg-card px-4 py-3.5"
+      >
+        <p class="text-sm font-medium text-foreground">
+          {{ advancingName === null
+            ? 'Level. The organisers will name who goes through.'
+            : `${advancingName} goes through` }}
+        </p>
+
+        <div
+          v-if="mayNameAdvancing"
+          class="flex flex-col gap-2"
+        >
+          <p class="text-sm text-muted-foreground-1">
+            The result stays a draw. Who goes through?
+          </p>
+          <button
+            v-for="team in teams"
+            :key="team.id"
+            type="button"
+            :data-testid="`advance-${team.id}`"
+            :disabled="naming"
+            :aria-pressed="advancing.attendee_id === team.id"
+            class="rounded-lg border border-card-line px-3 py-2 text-start text-sm font-medium text-foreground hover:bg-surface focus:bg-surface focus:outline-hidden disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary/10"
+            @click="chooseAdvancing(team.id)"
+          >
+            {{ team.name }}
+          </button>
+        </div>
+
+        <p
+          v-if="namingProblem"
+          role="alert"
+          class="text-sm text-destructive"
+        >
+          {{ namingProblem }}
+        </p>
+      </section>
 
       <p
         v-if="teams.length === 0"

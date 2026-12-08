@@ -14,3 +14,6 @@ The one exception is `EventScoreTypeResource`, which the Event format screen edi
 
 ## What a flag says is for Organisers; that there is one is for everybody
 `GameDetailResource` sends `result.is_flagged` to every reader, and `result.flag` (`reason`, `flagged_by`, `flagged_at`, or null) only when `isOrganisedBy($request->user('sanctum'))`. Everyone else gets no `flag` key. The gate matters because My game answers in the same shape and Players read it. Every endpoint answering with a Game loads `GameDetailResource::RELATIONS`, which includes `openResultFlag.flaggedBy`, so do not hand-write a fresh list.
+
+## A Knockout Game says who goes through; the client never works it out
+`GameDetailResource` sends `advancing` on every Knockout Game and null in any other format: `attendee_id` (`Game::goesThroughId()`), `needs_choice` (played and level on every ranked Score Type, `Game::isLevel()`) and `is_choice_open` (needs a choice and the next Round is not paired). `is_winner` stays the Result's verdict, so a level Game shows no winner even once someone is named. `GameView` shows the block only when `needs_choice`, and offers the choice to an Organiser (`organiserMayChange`) only while `is_choice_open`.

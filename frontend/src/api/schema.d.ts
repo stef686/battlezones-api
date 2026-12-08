@@ -1461,6 +1461,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/{event_slug}/games/{game_id}/advancing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The slug of the event. */
+                event_slug: string;
+                /** @description The id of the game. */
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Name who goes through from a level Knockout Game
+         * @description Any Organiser. Only on a Knockout Game with a Result that is level on every ranked Score Type, and only until the next Round is paired; the choice can change freely until then. The Result itself is untouched and still stands as a draw. The next Round cannot be paired until every level Game in the Round has someone named.
+         */
+        put: operations["nameWhoGoesThroughFromALevelKnockoutGame"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{event_slug}/games/{game_id}/flag": {
         parameters: {
             query?: never;
@@ -6649,6 +6674,112 @@ export interface operations {
                         errors?: {
                             field_name?: string[];
                         };
+                    };
+                };
+            };
+        };
+    };
+    nameWhoGoesThroughFromALevelKnockoutGame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The slug of the event. */
+                event_slug: string;
+                /** @description The id of the game. */
+                game_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The Attendee who goes through: one of the two in the Game. */
+                    attendee_id: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: number;
+                            table_number?: number;
+                            is_bye?: boolean;
+                            round?: {
+                                id?: number;
+                                number?: number;
+                                name?: string;
+                                status?: string;
+                            };
+                            score_types?: {
+                                slug?: string;
+                                name?: string;
+                                abbreviation?: string;
+                                is_primary?: boolean;
+                                is_derived?: boolean;
+                            }[];
+                            result?: {
+                                submitted_at?: string;
+                                submitted_by?: {
+                                    id?: number;
+                                    name?: string;
+                                };
+                                edited_at?: string | null;
+                                edited_by?: string | null;
+                                is_flagged?: boolean;
+                                flag?: string | null;
+                            };
+                            advancing?: {
+                                attendee_id?: number;
+                                needs_choice?: boolean;
+                                is_choice_open?: boolean;
+                            };
+                            attendees?: {
+                                id?: number;
+                                name?: string;
+                                is_winner?: boolean;
+                                members?: {
+                                    id?: number;
+                                    name?: string;
+                                    faction?: {
+                                        id?: number;
+                                        name?: string;
+                                    };
+                                    army_list?: string;
+                                }[];
+                                scores?: {
+                                    "match-points"?: number;
+                                    "victory-points"?: number;
+                                };
+                            }[];
+                        };
+                    };
+                };
+            };
+            /** @description The request carries no valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
+                    };
+                };
+            };
+            /** @description Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round has been paired; or the Attendee is not one of the two in the Game. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
                     };
                 };
             };

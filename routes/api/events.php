@@ -74,6 +74,7 @@ use App\Http\Controllers\Events\UpdateAttendeeMemberController;
 use App\Http\Controllers\Events\UpdateEventAttendeeController;
 use App\Http\Controllers\Events\UpdateEventController;
 use App\Http\Controllers\Events\UpdateEventScheduleBlockController;
+use App\Http\Controllers\Events\UpdateGameAdvancingController;
 use App\Http\Controllers\Events\UpdateGameResultController;
 use App\Http\Controllers\Events\UpdateMyFactionController;
 use App\Http\Controllers\Events\UpdatePaintingEntryController;
@@ -188,6 +189,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->name('events.games.result.store');
     Route::put('events/{event:slug}/games/{game}/result', UpdateGameResultController::class)
         ->name('events.games.result.update');
+    Route::put('events/{event:slug}/games/{game}/advancing', UpdateGameAdvancingController::class)
+        ->name('events.games.advancing.update');
     Route::post('events/{event:slug}/games/{game}/flag', FlagGameResultController::class)
         ->name('events.games.flag.store');
     Route::post('events/{event:slug}/games/{game}/flag/resolve', ResolveGameResultFlagController::class)

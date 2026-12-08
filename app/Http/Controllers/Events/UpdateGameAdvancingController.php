@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Controllers\Events;
+
+use App\Actions\Events\NameAdvancingAttendee;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Events\UpdateGameAdvancingRequest;
+use App\Http\Resources\Events\GameDetailResource;
+use App\Models\Event;
+use App\Models\Game;
+use Knuckles\Scribe\Attributes\Authenticated;
+use Knuckles\Scribe\Attributes\Endpoint;
+use Knuckles\Scribe\Attributes\Group;
+use Knuckles\Scribe\Attributes\Response;
+use Knuckles\Scribe\Attributes\UrlParam;
+
+#[Group('Events', 'APIs for Events')]
+#[Authenticated]
+class UpdateGameAdvancingController extends Controller
+{
+    public function __construct(private NameAdvancingAttendee $nameAdvancingAttendee) {}
+
+    #[Endpoint('Name who goes through from a level Knockout Game', 'Any Organiser. Only on a Knockout Game with a Result that is level on every ranked Score Type, and only until the next Round is paired; the choice can change freely until then. The Result itself is untouched and still stands as a draw. The next Round cannot be paired until every level Game in the Round has someone named.')]
+    #[UrlParam('event_slug', 'string', 'The slug of the event.', example: 'london-grand-tournament')]
+    #[UrlParam('game_id', 'integer', 'The id of the game.', example: 1)]
+    #[Response(['data' => [
+        'id' => 18,
+        'table_number' => 2,
+        'is_bye' => false,
+        'round' => ['id' => 4, 'number' => 1, 'name' => 'Round 1', 'status' => 'live'],
+        'score_types' => [['slug' => 'match-points', 'name' => 'Match Points', 'abbreviation' => 'MP', 'is_primary' => false, 'is_derived' => true], ['slug' => 'victory-points', 'name' => 'Victory Points', 'abbreviation' => 'VP', 'is_primary' => true, 'is_derived' => false]],
+        'result' => [
+            'submitted_at' => '2026-09-12T14:05:00+00:00',
+            'submitted_by' => ['id' => 12, 'name' => 'Ada Lovelace'],
+            'edited_at' => null,
+            'edited_by' => null,
+            'is_flagged' => false,
+            'flag' => null,
+        ],
+        'advancing' => ['attendee_id' => 9, 'needs_choice' => true, 'is_choice_open' => true],
+        'attendees' => [[
+            'id' => 9,
+            'name' => 'Ada and Grace',
+            'is_winner' => false,
+            'members' => [['id' => 12, 'name' => 'Ada Lovelace', 'faction' => ['id' => 3, 'name' => 'Sons of Horus'], 'army_list' => 'Legion Tactical Squad, 10 models...']],
+            'scores' => ['match-points' => 1, 'victory-points' => 70],
+        ]],
+    ]])]
+    #[Response(status: 422, content: ['message' => 'This game is not level, so its result already says who goes through.'], description: 'Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round has been paired; or the Attendee is not one of the two in the Game.')]
+    public function __invoke(UpdateGameAdvancingRequest $request, Event $event, Game $game): GameDetailResource
+    {
+        $game = $this->nameAdvancingAttendee->execute($game, $request->integer('attendee_id'));
+
+        return GameDetailResource::make($game->load(GameDetailResource::RELATIONS));
+    }
+}

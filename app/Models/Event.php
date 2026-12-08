@@ -680,7 +680,7 @@ class Event extends Model
             return false;
         }
 
-        $winnerId = $latest->winningAttendeeId($this->scoreTypes()->get());
+        $winnerId = $latest->goesThroughId($this->scoreTypes()->get());
 
         if ($winnerId === null) {
             return false;
