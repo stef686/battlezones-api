@@ -1069,7 +1069,7 @@ describe('pairing the next round', () => {
     });
 
     it('leads the rounds row to a draft waiting to be published, and marks it outstanding', async () => {
-        stubApi(withRounds([round(1, 1, 'live', true), round(2, 2, 'draft')]));
+        stubApi(withRounds([round(1, 2, 'draft')]));
 
         const view = mountView();
         await flushPromises();
@@ -1077,6 +1077,24 @@ describe('pairing the next round', () => {
         const row = view.findAllComponents(AppLinkRow).find((link) => link.props('testid') === 'rounds-link');
 
         expect(row?.text()).toContain('Round 2 \u00b7 draft, not published');
+        expect(row?.props('outstanding')).toBe(true);
+        expect(row?.get('a').attributes('href')).toBe(`/events/${EVENT_SLUG}/rounds/1`);
+    });
+
+    it('keeps saying what the round being played still owes while a draft waits', async () => {
+        const reopened = { ...round(1, 1, 'live', true), score_types: [], games: [pairing()] };
+
+        stubApi({
+            ...withRounds([round(1, 1, 'live', true), round(2, 2, 'draft')]),
+            [`GET /api/events/${EVENT_SLUG}/rounds/1`]: { status: 200, body: { data: reopened } },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        const row = view.findAllComponents(AppLinkRow).find((link) => link.props('testid') === 'rounds-link');
+
+        expect(row?.text()).toContain('Round 1 of 3 \u00b7 1 to go \u00b7 Round 2 draft');
         expect(row?.props('outstanding')).toBe(true);
         expect(row?.get('a').attributes('href')).toBe(`/events/${EVENT_SLUG}/rounds/2`);
     });
@@ -1093,6 +1111,7 @@ describe('pairing the next round', () => {
     it.each([
         ['while the event is a draft', [], { status: 'draft' }],
         ['on a cancelled event', [round(1, 1, 'live', true)], { status: 'cancelled' }],
+        ['once the event is completed, whatever its round count', [round(1, 1, 'live', true)], { status: 'completed', round_count: null }],
         ['while a round is waiting to be published', [round(1, 1, 'live', true), round(2, 2, 'draft')], {}],
         ['once every round has been paired', [round(1, 1, 'live'), round(2, 2, 'live'), round(3, 3, 'live', true)], {}],
     ])('is not offered %s', async (_case, rounds, event) => {

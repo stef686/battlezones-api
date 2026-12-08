@@ -111,22 +111,20 @@ const outstanding = computed(() => (liveDetail.value?.games ?? [])
  * how many tables are still out, or that they have all reported.
  */
 const roundState = computed(() => {
-  if (draft.value !== null) {
-    return `${title(draft.value)} · draft, not published`;
-  }
-
   if (live.value === null) {
-    return 'Nothing being played';
+    return draft.value === null ? 'Nothing being played' : `${title(draft.value)} · draft, not published`;
   }
 
   const roundCount = event.value?.round_count ?? null;
   const progress = roundCount === null ? title(live.value) : `${title(live.value)} of ${roundCount}`;
+  const reported = outstanding.value.length === 0 ? 'all reported' : `${outstanding.value.length} to go`;
 
-  if (outstanding.value.length === 0) {
-    return `${progress} · all reported`;
-  }
-
-  return `${progress} · ${outstanding.value.length} to go`;
+  // A result reopened after the next Round was paired still holds things
+  // up, so the Draft is added to what the Round being played owes rather
+  // than said in its place.
+  return draft.value === null
+    ? `${progress} · ${reported}`
+    : `${progress} · ${reported} · ${title(draft.value)} draft`;
 });
 
 const problem = ref<string | null>(null);

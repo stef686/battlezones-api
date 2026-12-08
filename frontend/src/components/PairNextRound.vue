@@ -2,9 +2,8 @@
 /**
  * Pairing the next Round, from the organise hub.
  *
- * Offered only where it could work: the Event is out of Draft and not
- * Cancelled, no Round is waiting to be published, and the Event has Rounds
- * left to run. Everything else that can stop a Round being paired — results
+ * Offered only where it could work: the Event is published or under way,
+ * no Round is waiting to be published, and the Event has Rounds left to run. Everything else that can stop a Round being paired — results
  * still out, too few Attendees, an Allegiance missing — is the API's to say,
  * and it is shown as said rather than guessed at here.
  *
@@ -40,8 +39,10 @@ const nextNumber = computed(() => Math.max(0, ...props.rounds.map((round) => rou
 const offered = computed(() => {
   const roundCount = props.event.round_count ?? null;
 
+  // Published or under way: a Draft Event is not yet paired, and a
+  // Completed one is over whatever its round count says.
   return organiserMayChange(props.event)
-    && props.event.status !== 'draft'
+    && (props.event.status === 'published' || props.event.status === 'active')
     && !props.rounds.some((round) => round.status === 'draft')
     && (roundCount === null || props.rounds.length < roundCount);
 });
