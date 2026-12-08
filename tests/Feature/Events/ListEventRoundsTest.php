@@ -3,6 +3,7 @@
 use App\Enums\EventOrganiserRole;
 use App\Enums\EventStatus;
 use App\Models\Event;
+use App\Models\Game;
 use App\Models\Round;
 use App\Models\User;
 
@@ -107,3 +108,16 @@ test('its own players still cannot list the rounds before the event is under way
         ->getJson(route('events.rounds.index', ['event' => $event->slug]))
         ->assertNotFound();
 })->with('statuses before rounds are public');
+
+test('each round says whether it is the one being played', function () {
+    $event = Event::factory()->active()->create();
+    $first = Round::factory()->for($event)->live()->create(['number' => 1]);
+    $second = Round::factory()->for($event)->live()->create(['number' => 2]);
+    Game::factory()->for($first)->create(['submitted_at' => now()]);
+    Game::factory()->for($second)->create();
+    Game::factory()->for(Round::factory()->for($event)->live()->create(['number' => 3]))->create();
+
+    $response = $this->getJson(route('events.rounds.index', ['event' => $event->slug]))->assertSuccessful();
+
+    expect(collect($response->json('data'))->pluck('is_current')->all())->toBe([false, true, false]);
+});

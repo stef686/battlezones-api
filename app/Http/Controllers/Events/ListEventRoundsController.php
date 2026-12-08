@@ -27,7 +27,8 @@ class ListEventRoundsController extends Controller
         $rounds = $event->rounds()
             ->unless($event->isOrganisedBy($request->user('sanctum')), fn (Builder $query) => $query->live())
             ->orderBy('number')
-            ->get();
+            ->get()
+            ->each->setRelation('event', $event);
 
         return RoundResource::collection($rounds);
     }

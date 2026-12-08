@@ -26,6 +26,21 @@ class CannotPublishRound extends RuntimeException
         return new self('An Allegiance has changed since this round was paired. Pair it again before publishing.');
     }
 
+    public static function notARoundRobin(): self
+    {
+        return new self('Only a Round Robin can publish every round at once.');
+    }
+
+    public static function roundOneNotPaired(): self
+    {
+        return new self('Pair Round 1 before publishing every round.');
+    }
+
+    public static function everyRoundPublished(): self
+    {
+        return new self('Every round is already published.');
+    }
+
     public function render(Request $request): JsonResponse
     {
         return response()->json(['message' => $this->getMessage()], 422);

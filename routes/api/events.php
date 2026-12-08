@@ -32,6 +32,7 @@ use App\Http\Controllers\Events\ListOrganisedEventsController;
 use App\Http\Controllers\Events\ListPollCandidatesController;
 use App\Http\Controllers\Events\ListTimezonesController;
 use App\Http\Controllers\Events\OpenEventPollController;
+use App\Http\Controllers\Events\PublishAllRoundsController;
 use App\Http\Controllers\Events\PublishEventController;
 use App\Http\Controllers\Events\PublishRoundController;
 use App\Http\Controllers\Events\RegenerateRoundController;
@@ -208,6 +209,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     Route::post('events/{event:slug}/rounds', GenerateRoundController::class)
         ->name('events.rounds.generate');
+    Route::post('events/{event:slug}/rounds/publish-all', PublishAllRoundsController::class)
+        ->name('events.rounds.publish-all');
     Route::scopeBindings()->post('events/{event:slug}/rounds/{round}/publish', PublishRoundController::class)
         ->name('events.rounds.publish');
     Route::scopeBindings()->post('events/{event:slug}/rounds/{round}/swap', SwapRoundPairingsController::class)

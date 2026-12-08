@@ -53,7 +53,7 @@ test('a player may not publish a round', function () {
     expect($round->refresh()->status)->toBe(RoundStatus::Draft);
 });
 
-test('the current round is the highest-numbered live round', function () {
+test('once every live round is done, the current round is the last of them', function () {
     $event = Event::factory()->active()->create();
     Round::factory()->for($event)->live()->create(['number' => 1]);
     $roundTwo = Round::factory()->for($event)->live()->create(['number' => 2]);
@@ -155,4 +155,34 @@ test('a player may not unpublish a round', function () {
     $this->actingAs(User::factory()->create())
         ->deleteJson(route('events.rounds.unpublish', ['event' => $event->slug, 'round' => $round->id]))
         ->assertForbidden();
+});
+
+test('a round robin unpublishes only its latest live round', function () {
+    $event = roundRobinEvent(4);
+    generatePairings($event);
+    $this->actingAs($organiser = organiserOf($event))->postJson(route('events.rounds.publish-all', ['event' => $event->slug]));
+    $unpublish = fn (int $number) => $this->actingAs($organiser)->deleteJson(route('events.rounds.unpublish', [
+        'event' => $event->slug,
+        'round' => $event->rounds()->where('number', $number)->value('id'),
+    ]));
+
+    $unpublish(2)
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Round 3 is published after Round 2. Unpublish it first.');
+
+    $unpublish(3)->assertSuccessful();
+    $unpublish(2)->assertSuccessful();
+
+    expect($event->rounds()->orderBy('number')->pluck('status')->all())
+        ->toBe([RoundStatus::Live, RoundStatus::Draft, RoundStatus::Draft]);
+});
+
+test('a swiss event may still unpublish an earlier live round with no results', function () {
+    $event = Event::factory()->active()->create();
+    $first = Round::factory()->for($event)->live()->create(['number' => 1]);
+    Round::factory()->for($event)->live()->create(['number' => 2]);
+
+    $this->actingAs(organiserOf($event))
+        ->deleteJson(route('events.rounds.unpublish', ['event' => $event->slug, 'round' => $first->id]))
+        ->assertSuccessful();
 });

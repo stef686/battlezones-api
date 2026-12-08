@@ -1590,6 +1590,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/{event_slug}/rounds/publish-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The slug of the event. */
+                event_slug: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish all Rounds
+         * @description Organisers only, and Round Robin only. Publishes the latest Round if it is a Draft, then pairs and publishes every Round left in the schedule, without waiting on results. Round 1 must be paired first. Only the current Round's Players are notified now; each later Round's Players are notified when it becomes current. Refused (422) for any other format, before Round 1 is paired, once every Round is published, and where publishing the latest Round alone would be.
+         */
+        post: operations["publishAllRounds"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{event_slug}/rounds/{round_id}/publish": {
         parameters: {
             query?: never;
@@ -1611,7 +1634,7 @@ export interface paths {
         post: operations["publishARound"];
         /**
          * Unpublish a Round
-         * @description Organisers only. Returns a Round to Draft so a broken pairing can be fixed out of sight. Rejected once any result exists.
+         * @description Organisers only. Returns a Round to Draft so a broken pairing can be fixed out of sight. Rejected once any result exists, and on a Round Robin while a later Round is Live: unpublish the latest first.
          */
         delete: operations["unpublishARound"];
         options?: never;
@@ -4083,6 +4106,7 @@ export interface operations {
                             number?: number;
                             name?: string | null;
                             status?: string;
+                            is_current?: boolean;
                         }[];
                     };
                 };
@@ -4396,7 +4420,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         data?: {
-                            /** @description The highest-numbered Live Round, or null before any Round is published. */
+                            /** @description The Round being played: the earliest Live Round still waiting on results, or the last Live Round once every one is done. Null before any Round is published. */
                             current_round: {
                                 id?: number;
                                 number?: number;
@@ -7192,6 +7216,47 @@ export interface operations {
                         errors?: {
                             "score_types.2.is_derived"?: string[];
                         };
+                    };
+                };
+            };
+        };
+    };
+    publishAllRounds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The slug of the event. */
+                event_slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data?: {
+                            id?: number;
+                            number?: number;
+                            name?: string;
+                            status?: string;
+                            is_current?: boolean;
+                        }[];
+                    };
+                };
+            };
+            /** @description The request carries no valid token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        message?: string;
                     };
                 };
             };

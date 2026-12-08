@@ -51,8 +51,8 @@ Games, Byes included — and writes only that Round's Games.
   (Match Points awarded on generation, as for any Bye), and a Bye the schedule gave a Dropped
   Attendee goes to nobody, so a Round may hold several Byes. `dropped_at` is read each time a Round
   is paired, so an un-Drop restores the Attendee's slots from the next Round paired, and pairing a
-  Draft again picks up a Drop or un-Drop made since. Rounds already generated are not touched (#277
-  extends this to Live Rounds without results).
+  Draft again picks up a Drop or un-Drop made since. Rounds already generated are not touched,
+  except as below.
 - **Opposed Allegiances extend the derivation rather than replace it (#276).** Where the Event
   opposes Allegiances, no Game may sit two Attendees of one side together, so the circle method is
   not used. `App\Services\OpposedRoundRobinSchedule` derives a cross-Allegiance schedule from the
@@ -72,3 +72,20 @@ Games, Byes included — and writes only that Round's Games.
   admin's to answer for. Still nothing is
   stored, and repeating past the schedule and Drops work exactly as above: Round k plays slot
   ((k − 1) mod L) + 1, and a Drop turns each scheduled Game it empties into a Bye for the opponent.
+- **Publish all puts every Round Live at once, and a Drop then rewrites the Rounds ahead (#277).**
+  An Organiser may publish a Round Robin's whole schedule while Round 1 is a Draft or at any point
+  after (`PublishAllRounds`): the latest Round is published under the usual checks, and every Round
+  left up to `plannedRoundCount()` is paired from the schedule and published with it, skipping the
+  results gate, because Round Robin pairings never depend on results, and the Draft review, because
+  Round 1's review covered the field they follow from. Those Rounds exist before anyone can play
+  them, so waiting for the next Round to be paired would leave a Dropped Attendee's Games standing.
+  Instead `FollowDropThroughLiveRounds` rewrites each Live Round after the current one as pairing it
+  now would give it: a Game of the Dropped Attendee with no Result becomes a Bye for the opponent
+  it strands, Match Points awarded at once, and a Bye of their own goes. An un-Drop puts each
+  scheduled Game back, re-derived from the schedule, unless somebody has entered a score on the Bye
+  it became. The current Round is left alone, as a Drop leaves any Round being played, and a Game
+  with a Result is never touched, so nothing anybody has played or seen settled moves. A Game
+  turned into a Bye frees its table rather than renumbering the Round's other tables, which
+  Players may already have seen. Still nothing about the schedule is stored: the rewrite is the
+  same derivation, applied to Rounds that already exist. With several Rounds Live, only the latest
+  may be unpublished, so no Draft opens between Live Rounds.

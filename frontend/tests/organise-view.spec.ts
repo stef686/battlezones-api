@@ -178,7 +178,7 @@ describe('who may run an event', () => {
 });
 
 describe('what is holding up the next round', () => {
-    const LIVE_ROUNDS = { data: [{ id: 3, number: 1, name: 'Round 1', status: 'live' }] };
+    const LIVE_ROUNDS = { data: [{ id: 3, number: 1, name: 'Round 1', status: 'live', is_current: true }] };
 
     function withLiveRound(games: unknown[]) {
         return {
@@ -243,6 +243,28 @@ describe('what is holding up the next round', () => {
         expect(view.get('[data-testid="rounds-link"]').text()).toContain('Round 1 \u00b7 all reported');
     });
 
+    it('follows the round being played when every round is already published', async () => {
+        stubApi({
+            [`/api/events/${EVENT_SLUG}/rounds/4`]: {
+                status: 200,
+                body: { data: { id: 4, number: 2, name: null, status: 'live', score_types: [], games: [pairing({ id: 19 })] } },
+            },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: { data: [
+                { id: 3, number: 1, name: null, status: 'live', is_current: false },
+                { id: 4, number: 2, name: null, status: 'live', is_current: true },
+                { id: 5, number: 3, name: null, status: 'live', is_current: false },
+            ] } },
+            [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: STANDINGS },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: { data: { current_round: { id: 4, number: 2 }, rounds: 'a', standings: null, polls: null } } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(true, 3) },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.get('[data-testid="rounds-link"]').text()).toContain('Round 2 of 3 \u00b7 1 to go');
+    });
+
     it('says how far through the event the round is, where the number of rounds is known', async () => {
         stubApi({
             ...withLiveRound([pairing({ id: 19, table_number: 5 })]),
@@ -293,7 +315,7 @@ describe('scoring a bye', () => {
             },
             [`/api/events/${EVENT_SLUG}/rounds`]: {
                 status: 200,
-                body: { data: [{ id: 3, number: 1, name: 'Round 1', status: 'live' }] },
+                body: { data: [{ id: 3, number: 1, name: 'Round 1', status: 'live', is_current: true }] },
             },
             [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: STANDINGS },
             [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: { data: { current_round: { id: 3, number: 1 }, rounds: 'a', standings: null, polls: null } } },
@@ -895,3 +917,93 @@ describe('captains invited who have not entered', () => {
     });
 });
 
+
+describe('publishing every round of a round robin', () => {
+    const PUBLISH_ALL = `/api/events/${EVENT_SLUG}/rounds/publish-all`;
+
+    function round(id: number, number: number, status: 'draft' | 'live', isCurrent = false) {
+        return { id, number, name: null, status, is_current: isCurrent };
+    }
+
+    function roundRobin(rounds: unknown[], format = 'round_robin', roundCount = 3) {
+        const body = eventBody(true, roundCount);
+
+        return {
+            [`/api/events/${EVENT_SLUG}/rounds/1`]: {
+                status: 200,
+                body: { data: { ...round(1, 1, 'live', true), score_types: [], games: [] } },
+            },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 200, body: { data: rounds } },
+            [`/api/events/${EVENT_SLUG}/pulse`]: { status: 200, body: { data: { current_round: null, rounds: 'a', standings: null, polls: null } } },
+            [`/api/events/${EVENT_SLUG}/standings`]: { status: 200, body: { data: [] } },
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...body.data, pairing_format: format } } },
+        };
+    }
+
+    it('publishes every round after asking, and says so', async () => {
+        const fetch = stubApi({
+            ...roundRobin([round(1, 1, 'draft')]),
+            [`POST ${PUBLISH_ALL}`]: {
+                status: 200,
+                body: { data: [round(1, 1, 'live', true), round(2, 2, 'live'), round(3, 3, 'live')] },
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="publish-all-button"]').trigger('click');
+
+        const dialog = view.get('[data-testid="publish-all-confirm"]');
+        expect(dialog.get('h2').text()).toBe('Publish every round?');
+
+        await view.get('[data-testid="publish-all-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        const call = fetch.mock.calls.find(([url, init]) => String(url).endsWith('/rounds/publish-all') && init?.method === 'POST');
+        expect(call).toBeDefined();
+        expect(view.get('[data-testid="publish-all-done"]').text()).toContain('Every round is published.');
+    });
+
+    it('shows the refusal when the api will not publish them', async () => {
+        stubApi({
+            ...roundRobin([round(1, 1, 'draft')]),
+            [`POST ${PUBLISH_ALL}`]: {
+                status: 422,
+                body: { message: 'The field has changed since Round 1 was paired. Pair it again before publishing.' },
+            },
+        });
+
+        const view = mountView();
+        await flushPromises();
+
+        await view.get('[data-testid="publish-all-button"]').trigger('click');
+        await view.get('[data-testid="publish-all-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        expect(view.get('[data-testid="publish-all-problem"]').text())
+            .toContain('The field has changed since Round 1 was paired.');
+    });
+
+    it('is offered once round 1 is paired and while any round is left to publish', async () => {
+        stubApi(roundRobin([round(1, 1, 'live', true)]));
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="publish-all-card"]').exists()).toBe(true);
+    });
+
+    it.each([
+        ['before round 1 is paired', [], 'round_robin'],
+        ['once every round is published', [round(1, 1, 'live', true), round(2, 2, 'live'), round(3, 3, 'live')], 'round_robin'],
+        ['outside a round robin', [round(1, 1, 'draft')], 'swiss'],
+    ])('is not offered %s', async (_case, rounds, format) => {
+        stubApi(roundRobin(rounds, format));
+
+        const view = mountView();
+        await flushPromises();
+
+        expect(view.find('[data-testid="publish-all-card"]').exists()).toBe(false);
+    });
+});

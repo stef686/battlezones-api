@@ -15,7 +15,7 @@ test('a player sees their game and table number in the current round', function 
     $roundOne = Round::factory()->for($event)->live()->create(['number' => 1]);
     $roundTwo = Round::factory()->for($event)->live()->create(['number' => 2]);
 
-    $oldGame = Game::factory()->for($roundOne)->create(['table_number' => 9]);
+    $oldGame = Game::factory()->for($roundOne)->create(['table_number' => 9, 'submitted_at' => now()]);
     $oldGame->attendees()->attach($attendee);
 
     $game = Game::factory()->for($roundTwo)->create(['table_number' => 4]);
@@ -28,6 +28,31 @@ test('a player sees their game and table number in the current round', function 
     expect($response->json('data.id'))->toBe($game->id)
         ->and($response->json('data.table_number'))->toBe(4)
         ->and($response->json('data.round.number'))->toBe(2);
+});
+
+test('with every round published, a player sees their game in the earliest round still waiting on results', function () {
+    $event = Event::factory()->active()->create();
+    $player = User::factory()->create();
+    $attendee = EventAttendee::factory()->for($event)->withMember($player)->create();
+
+    $games = collect([1, 2, 3])->map(function (int $number) use ($event, $attendee): Game {
+        $game = Game::factory()->for(Round::factory()->for($event)->live()->create(['number' => $number]))
+            ->create(['table_number' => $number]);
+        $game->attendees()->attach($attendee);
+
+        return $game;
+    });
+
+    $myGame = fn () => $this->actingAs($player)->getJson(route('events.my-game.show', ['event' => $event->slug]));
+
+    $myGame()->assertJsonPath('data.round.number', 1);
+
+    $games[0]->forceFill(['submitted_at' => now()])->save();
+    $myGame()->assertJsonPath('data.round.number', 2);
+
+    $games[1]->forceFill(['submitted_at' => now()])->save();
+    $games[2]->forceFill(['submitted_at' => now()])->save();
+    $myGame()->assertJsonPath('data.round.number', 3);
 });
 
 test('it returns nothing while the round is still draft', function () {

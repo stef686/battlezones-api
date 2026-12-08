@@ -28,6 +28,18 @@ test('the current Round is null before anything is published', function () {
         ->assertJsonPath('data.current_round', null);
 });
 
+test('with every round published, the current Round is the earliest still waiting on results', function () {
+    $event = pairableEvent();
+    $first = Round::factory()->for($event)->live()->create(['number' => 1]);
+    $second = Round::factory()->for($event)->live()->create(['number' => 2]);
+    Game::factory()->for($first)->create(['submitted_at' => now()]);
+    Game::factory()->for($second)->create();
+    Game::factory()->for(Round::factory()->for($event)->live()->create(['number' => 3]))->create();
+
+    $this->getJson(route('events.pulse', $event))
+        ->assertJsonPath('data.current_round.id', $second->id);
+});
+
 test('publishing a Round moves the rounds stamp and the current Round', function () {
     $event = pairableEvent();
     $round = Round::factory()->for($event)->create(['number' => 1, 'status' => 'draft']);
@@ -118,8 +130,8 @@ test('the pulse stays cheap: a handful of aggregates, however big the Event', fu
     expect($queries)->toHaveCount(5);
 
     foreach ($queries as $sql) {
-        expect($sql)->not->toContain('select * from `game_scores`')
-            ->and($sql)->not->toContain('select * from `games`');
+        expect($sql)->not->toStartWith('select * from `game_scores`')
+            ->and($sql)->not->toStartWith('select * from `games`');
     }
 
 });

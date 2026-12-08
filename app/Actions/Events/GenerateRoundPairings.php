@@ -67,6 +67,23 @@ class GenerateRoundPairings
     }
 
     /**
+     * Pair a Round Robin's next Round without waiting on the Round before's
+     * results: its pairings come from the schedule, not the Standings, so
+     * there is nothing for them to wait on. Publish all is the only caller,
+     * holding the Event's row lock and having published every Round before.
+     *
+     * @throws CannotGeneratePairings
+     */
+    public function pairAhead(Event $event): Round
+    {
+        $roundNumber = $this->nextRoundNumber($event);
+
+        $this->guardRoundCount($event, $roundNumber);
+
+        return $this->pairRoundRobin($event, $roundNumber, null);
+    }
+
+    /**
      * Pair the latest Round again in place, while it is still a Draft with no
      * results: the Round keeps its id, number and schedule block, and its
      * Games are replaced with a fresh Pairing of the field as it stands.
@@ -270,7 +287,7 @@ class GenerateRoundPairings
     {
         $field = $roundNumber === 1
             ? $event->attendees()->whereNull('dropped_at')->orderBy('id')->sharedLock()->get()
-            : $this->roundOneField($event);
+            : $event->roundOneField();
 
         $this->guardField($event, $field);
 
@@ -410,21 +427,6 @@ class GenerateRoundPairings
         }
 
         return ['pairs' => $pairs, 'byes' => $byes];
-    }
-
-    /**
-     * Everyone Round 1 placed, Byes included, in id order: the field the whole
-     * schedule is derived from, whoever has entered or dropped since.
-     *
-     * @return Collection<int, EventAttendee>
-     */
-    private function roundOneField(Event $event): Collection
-    {
-        return $event->attendees()
-            ->whereIn('id', $event->roundOneAttendeeIds())
-            ->orderBy('id')
-            ->sharedLock()
-            ->get();
     }
 
     /**
