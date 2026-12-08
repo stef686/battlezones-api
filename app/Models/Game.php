@@ -21,7 +21,6 @@ use Illuminate\Support\Carbon;
  * @property int|null $bracket_slot
  * @property bool $is_bye
  * @property int|null $advancing_attendee_id
- * @property int|null $advancing_attendee_id
  * @property int|null $submitted_by_user_id
  * @property Carbon|null $submitted_at
  * @property int|null $edited_by_user_id
@@ -45,7 +44,6 @@ use Illuminate\Support\Carbon;
  * @method static Builder<static>|Game newModelQuery()
  * @method static Builder<static>|Game newQuery()
  * @method static Builder<static>|Game query()
- * @method static Builder<static>|Game whereAdvancingAttendeeId($value)
  * @method static Builder<static>|Game whereAdvancingAttendeeId($value)
  * @method static Builder<static>|Game whereBracketSlot($value)
  * @method static Builder<static>|Game whereCreatedAt($value)

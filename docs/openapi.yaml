@@ -2576,6 +2576,25 @@ paths:
                                     type: string
                               flagged_at:
                                 type: string
+                      advancing:
+                        type: object
+                        properties:
+                          attendee_id:
+                            type: integer
+                            description: 'The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice.'
+                            nullable: true
+                          needs_choice:
+                            type: boolean
+                            description: 'Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through.'
+                          is_choice_open:
+                            type: boolean
+                            description: 'Whether that choice can still be made or changed: true until the next Round is paired.'
+                        required:
+                          - attendee_id
+                          - needs_choice
+                          - is_choice_open
+                        description: 'Who goes through from a Knockout Game. Null in any other format.'
+                        nullable: true
                       attendees:
                         type: array
                         items:
@@ -2612,6 +2631,8 @@ paths:
                                   type: integer
                                 victory-points:
                                   type: integer
+                    required:
+                      - advancing
       tags:
         - Events
       security: []
@@ -5878,10 +5899,20 @@ paths:
                         properties:
                           attendee_id:
                             type: integer
+                            description: 'The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice.'
+                            nullable: true
                           needs_choice:
                             type: boolean
+                            description: 'Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through.'
                           is_choice_open:
                             type: boolean
+                            description: 'Whether that choice can still be made or changed: true until the next Round is paired.'
+                        required:
+                          - attendee_id
+                          - needs_choice
+                          - is_choice_open
+                        description: 'Who goes through from a Knockout Game. Null in any other format.'
+                        nullable: true
                       attendees:
                         type: array
                         items:
@@ -5916,6 +5947,8 @@ paths:
                                   type: integer
                                 victory-points:
                                   type: integer
+                    required:
+                      - advancing
         401:
           description: 'The request carries no valid token.'
           content:
@@ -5945,7 +5978,7 @@ paths:
               properties:
                 attendee_id:
                   type: integer
-                  description: 'The Attendee who goes through: one of the two in the Game.'
+                  description: 'The Attendee who goes through: one of the two in the Game, and not one who has dropped.'
               required:
                 - attendee_id
     parameters:

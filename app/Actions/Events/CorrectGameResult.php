@@ -5,6 +5,7 @@ namespace App\Actions\Events;
 use App\Enums\PairingFormat;
 use App\Exceptions\CannotCorrectResult;
 use App\Models\Game;
+use App\Models\Round;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -24,6 +25,12 @@ class CorrectGameResult
     public function __construct(private readonly StoreGameScores $storeGameScores) {}
 
     /**
+     * Under the Game's Round row lock, which naming who goes through and
+     * pairing the next Round take too, so the three serialise: whatever this
+     * reads of the choice and of the next Round is what stands when it writes.
+     * The Game is read again under its own lock, so a choice named since the
+     * caller loaded it is the one this clears or judges.
+     *
      * @param  array<int, array<int, numeric-string|int|float>>  $scoresByAttendee
      *
      * @throws CannotCorrectResult
@@ -31,8 +38,10 @@ class CorrectGameResult
     public function execute(Game $game, array $scoresByAttendee, User $correctedBy): void
     {
         DB::transaction(function () use ($game, $scoresByAttendee, $correctedBy): void {
-            $event = $game->round->event;
-            $nextRound = $game->round->number + 1;
+            $round = Round::query()->whereKey($game->round_id)->lockForUpdate()->firstOrFail();
+            $game = Game::query()->whereKey($game->getKey())->lockForUpdate()->firstOrFail();
+            $event = $round->event;
+            $nextRound = $round->number + 1;
             $guardsTheBracket = $event->pairing_format === PairingFormat::Knockout
                 && $event->rounds()->where('number', $nextRound)->exists();
 
@@ -41,8 +50,6 @@ class CorrectGameResult
 
             $this->storeGameScores->execute($game, $scoresByAttendee);
 
-            // A choice exists only for a level Game: once the Result decides
-            // it, the Result is who goes through and the choice is cleared.
             if ($game->load('scores')->winningAttendeeId($scoreTypes) !== null) {
                 $game->advancing_attendee_id = null;
             }

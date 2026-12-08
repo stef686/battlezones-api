@@ -4265,6 +4265,15 @@ export interface operations {
                                     flagged_at?: string;
                                 };
                             };
+                            /** @description Who goes through from a Knockout Game. Null in any other format. */
+                            advancing: {
+                                /** @description The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice. */
+                                attendee_id: number | null;
+                                /** @description Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through. */
+                                needs_choice: boolean;
+                                /** @description Whether that choice can still be made or changed: true until the next Round is paired. */
+                                is_choice_open: boolean;
+                            } | null;
                             attendees?: {
                                 id?: number;
                                 name?: string;
@@ -6694,7 +6703,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description The Attendee who goes through: one of the two in the Game. */
+                    /** @description The Attendee who goes through: one of the two in the Game, and not one who has dropped. */
                     attendee_id: number;
                 };
             };
@@ -6734,11 +6743,15 @@ export interface operations {
                                 is_flagged?: boolean;
                                 flag?: string | null;
                             };
-                            advancing?: {
-                                attendee_id?: number;
-                                needs_choice?: boolean;
-                                is_choice_open?: boolean;
-                            };
+                            /** @description Who goes through from a Knockout Game. Null in any other format. */
+                            advancing: {
+                                /** @description The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice. */
+                                attendee_id: number | null;
+                                /** @description Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through. */
+                                needs_choice: boolean;
+                                /** @description Whether that choice can still be made or changed: true until the next Round is paired. */
+                                is_choice_open: boolean;
+                            } | null;
                             attendees?: {
                                 id?: number;
                                 name?: string;
