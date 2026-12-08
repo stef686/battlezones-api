@@ -9,7 +9,13 @@ use App\Models\EventInvite;
 use App\Models\User;
 use Illuminate\Support\Facades\Notification;
 
-beforeEach(fn () => Notification::fake());
+beforeEach(function () {
+    Notification::fake();
+
+    // Send times are compared to the second; a tick between sending and
+    // asserting would fail the comparison.
+    $this->freezeTime();
+});
 
 function inviteCaptainTo(Event $event, string $email, ?string $name = null): EventInvite
 {
