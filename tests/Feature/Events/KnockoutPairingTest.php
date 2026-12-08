@@ -509,7 +509,58 @@ test('a correction that leaves a game level with the next round a draft asks for
 
     correctKnockoutGame($event, $game, $winner, $loser, 15, 15)
         ->assertUnprocessable()
-        ->assertJsonPath('message', "The game on table {$game->table_number} is level on every ranked score. An organiser has to name who goes through from it.");
+        ->assertJsonPath('message', 'This result leaves the game level. Say who goes through with it.');
 
     expect(collect(bracketOf($roundTwo))->flatten())->toContain($winner->id);
+});
+
+test('a level correction that says who goes through is recorded, and a draft next round follows it', function () {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    $roundTwo = $event->rounds()->where('number', 2)->sole();
+    $this->actingAs(organiserOf($event));
+
+    $this->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+        'scores' => [
+            $winner->id => ['victory-points' => 15],
+            $loser->id => ['victory-points' => 15],
+        ],
+        'advancing_attendee_id' => $loser->id,
+    ])->assertSuccessful()
+        ->assertJsonPath('data.advancing.attendee_id', $loser->id);
+
+    expect($game->fresh()->advancing_attendee_id)->toBe($loser->id)
+        ->and(collect(bracketOf($roundTwo))->flatten())->toContain($loser->id)
+        ->and(collect(bracketOf($roundTwo))->flatten())->not->toContain($winner->id);
+});
+
+test('who goes through is ignored on a correction its result decides', function () {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    $this->actingAs(organiserOf($event));
+
+    $this->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+        'scores' => [
+            $winner->id => ['victory-points' => 18],
+            $loser->id => ['victory-points' => 11],
+        ],
+        'advancing_attendee_id' => $loser->id,
+    ])->assertSuccessful();
+
+    expect($game->fresh()->advancing_attendee_id)->toBeNull();
+});
+
+test('who goes through on a correction must be one of the two who played, and not dropped', function () {
+    [$event, $game, $winner, $loser] = knockoutWithRoundTwoPaired();
+    $stranger = EventAttendee::factory()->for($event)->withMember()->create();
+    $loser->forceFill(['dropped_at' => now()])->save();
+    $this->actingAs(organiserOf($event));
+
+    foreach ([$stranger->id, $loser->id] as $named) {
+        $this->putJson(route('events.games.result.update', ['event' => $event->slug, 'game' => $game->id]), [
+            'scores' => [
+                $winner->id => ['victory-points' => 15],
+                $loser->id => ['victory-points' => 15],
+            ],
+            'advancing_attendee_id' => $named,
+        ])->assertJsonValidationErrors(['advancing_attendee_id']);
+    }
 });

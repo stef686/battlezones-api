@@ -50,7 +50,7 @@ class UpdateGameAdvancingController extends Controller
     #[ResponseField('data.advancing', 'object', 'Who goes through from a Knockout Game. Null in any other format.', nullable: true)]
     #[ResponseField('data.advancing.attendee_id', 'integer', 'The Attendee who goes through: the ranked winner, or the one an Organiser named from a level Game. Null while a level Game awaits that choice.', nullable: true)]
     #[ResponseField('data.advancing.needs_choice', 'boolean', 'Whether the Game is played and level on every ranked Score Type, so an Organiser names who goes through.')]
-    #[ResponseField('data.advancing.is_choice_open', 'boolean', 'Whether that choice can still be made or changed: true until the next Round is paired.')]
+    #[ResponseField('data.advancing.is_choice_open', 'boolean', 'Whether that choice can still be made or changed: true until the next Round is Live or has results, a Draft one being paired again to follow a change.')]
     #[Response(status: 422, content: ['message' => 'This game is not level, so its result already says who goes through.'], description: 'Not a Knockout Game, not level on every ranked Score Type (or not played yet), or the next Round is Live or has results; or the Attendee is not one of the two in the Game.')]
     public function __invoke(UpdateGameAdvancingRequest $request, Event $event, Game $game): GameDetailResource
     {

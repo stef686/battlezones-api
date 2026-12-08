@@ -36,13 +36,18 @@ class CorrectGameResult
      * Game is read again under its own lock, so a choice named since the
      * caller loaded it is the one this clears or judges.
      *
+     * $advancingAttendeeId is who goes through should the corrected Result be
+     * level, said with it so a level correction can be made while a Draft
+     * next Round waits on someone for the slot. A Result that decides the
+     * Game ignores it.
+     *
      * @param  array<int, array<int, numeric-string|int|float>>  $scoresByAttendee
      *
      * @throws BracketHasMovedOn
      */
-    public function execute(Game $game, array $scoresByAttendee, User $correctedBy): void
+    public function execute(Game $game, array $scoresByAttendee, User $correctedBy, ?int $advancingAttendeeId = null): void
     {
-        DB::transaction(function () use ($game, $scoresByAttendee, $correctedBy): void {
+        DB::transaction(function () use ($game, $scoresByAttendee, $correctedBy, $advancingAttendeeId): void {
             $round = Round::query()->findOrFail($game->round_id);
             $event = $round->event;
             $isKnockout = $event->pairing_format === PairingFormat::Knockout;
@@ -58,12 +63,15 @@ class CorrectGameResult
 
             if ($game->load('scores')->winningAttendeeId($scoreTypes) !== null) {
                 $game->advancing_attendee_id = null;
+            } elseif ($isKnockout && $advancingAttendeeId !== null) {
+                $game->advancing_attendee_id = $advancingAttendeeId;
             }
 
-            $changesWhoWentThrough = $isKnockout && $game->goesThroughId($scoreTypes) !== $wentThrough;
+            $goesThroughId = $game->goesThroughId($scoreTypes);
+            $changesWhoWentThrough = $isKnockout && $goesThroughId !== $wentThrough;
 
             if ($changesWhoWentThrough) {
-                $this->followBracket->ensureCanFollow($nextRound);
+                $this->followBracket->ensureCanFollow($nextRound, $goesThroughId);
             }
 
             $game->forceFill([
