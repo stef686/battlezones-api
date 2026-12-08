@@ -47,10 +47,17 @@ class GenerateRoundPairings
      * insert; locked, the delete waits for this Round to commit and is then
      * refused because the Attendee has been paired, or commits first and is
      * simply not in the field this reads.
+     *
+     * The Event's row is locked first and the Event read afresh under it, so
+     * its pairing format and settings cannot change between being read and
+     * the Round committing: changing the format takes the same lock.
      */
     public function execute(Event $event): Round
     {
         return DB::transaction(function () use ($event): Round {
+            Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
+            $event->refresh();
+
             $roundNumber = $this->nextRoundNumber($event);
 
             $this->guardRoundCount($event, $roundNumber);

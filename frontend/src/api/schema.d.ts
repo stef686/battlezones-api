@@ -516,7 +516,7 @@ export interface paths {
         head?: never;
         /**
          * Edit an Event
-         * @description Organisers only. Moving the dates leaves every Schedule block where it is: blocks store absolute times, and a venue change usually affects one day rather than all of them.
+         * @description Organisers only. Moving the dates leaves every Schedule block where it is: blocks store absolute times, and a venue change usually affects one day rather than all of them. A new pairing format clears the settings it cannot hold.
          */
         patch: operations["editAnEvent"];
         trace?: never;
@@ -3563,11 +3563,12 @@ export interface operations {
                     game_system_id?: number;
                     /** @description How many Players make up an Attendee: 1 for singles, up to 8. Refused once anybody has entered. */
                     attendee_size?: number;
+                    /** @description How Rounds are paired: one of swiss, round_robin, knockout or random. Refused once a Round has been paired, Draft included. Settings the new format cannot hold are cleared: opposed Allegiances for a Round Robin or Knockout, the round count for a Knockout. */
+                    pairing_format?: string;
                     /** @description The IANA timezone the venue keeps. Refused once the Event has a Schedule block. */
                     timezone?: string;
                     slug?: string;
                     status?: string;
-                    pairing_format?: string;
                 };
             };
         };

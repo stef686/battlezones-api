@@ -12,7 +12,7 @@ import { computed, ref, watch } from 'vue';
 
 import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
-import { fetchEvent, updateEvent, type EventChanges, type EventSummary } from '@/api/events';
+import { fetchEvent, updateEvent, type EventChanges, type EventSummary, type PairingFormat } from '@/api/events';
 import { keys } from '@/api/keys';
 import { fetchScoreTypes, replaceScoreTypes } from '@/api/score-types';
 import AppAlert from '@/components/AppAlert.vue';
@@ -20,11 +20,13 @@ import AppButton from '@/components/AppButton.vue';
 import BackLink from '@/components/BackLink.vue';
 import EventShapeFields from '@/components/EventShapeFields.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
+import PairingFormatField from '@/components/PairingFormatField.vue';
 import ScoreTypeListEditor from '@/components/ScoreTypeListEditor.vue';
 import {
   errorsUnder,
   scoreTypeChangeOf,
   scoreTypeRowOf,
+  settingsClearedBy,
   type EventShape,
   type ScoreTypeRow,
 } from '@/lib/event-fields';
@@ -129,6 +131,7 @@ function formOf(loaded: EventSummary): EventShape {
 
 const form = ref<EventShape | null>(null);
 const saved = ref<EventShape | null>(null);
+const pairingFormat = ref<PairingFormat | null>(null);
 
 watch(event, (loaded) => {
   if (loaded === undefined) {
@@ -140,8 +143,22 @@ watch(event, (loaded) => {
   if (form.value === null || dirty.value === false) {
     form.value = formOf(loaded);
     saved.value = formOf(loaded);
+    pairingFormat.value = loaded.pairing_format;
   }
 }, { immediate: true });
+
+/**
+ * Every Round already paired, a Draft too, was paired under the format, so
+ * the API refuses a new one after the first (ADR 0002 amendment); saying so
+ * here spares the Organiser finding out from a refusal.
+ */
+const pairingFormatFixedReason = computed(() => (event.value?.pairing_format_is_fixed === true
+  ? 'Pairing format can\'t change once a round has been paired.'
+  : null));
+
+const pairingFormatClears = computed(() => (event.value === undefined || pairingFormat.value === null
+  ? []
+  : settingsClearedBy(event.value, pairingFormat.value)));
 
 const changes = computed<EventChanges>(() => {
   const current = form.value;
@@ -152,6 +169,12 @@ const changes = computed<EventChanges>(() => {
   }
 
   const changed: EventChanges = {};
+
+  if (pairingFormatFixedReason.value === null
+    && pairingFormat.value !== null
+    && pairingFormat.value !== event.value?.pairing_format) {
+    changed.pairing_format = pairingFormat.value;
+  }
 
   if (current.max_attendees !== original.max_attendees) {
     changed.max_attendees = current.max_attendees === '' ? null : Number(current.max_attendees);
@@ -193,6 +216,7 @@ async function save(): Promise<void> {
     queryClient.setQueryData(keys.event(props.eventSlug), updated);
     saved.value = formOf(updated);
     form.value = formOf(updated);
+    pairingFormat.value = updated.pairing_format;
     done.value = true;
   } catch (caught) {
     if (caught instanceof ApiError && caught.kind === 'validation') {
@@ -255,6 +279,14 @@ async function save(): Promise<void> {
         class="flex flex-col gap-5"
         @submit.prevent="save"
       >
+        <PairingFormatField
+          v-if="pairingFormat"
+          v-model="pairingFormat"
+          :fixed-reason="pairingFormatFixedReason"
+          :clears="pairingFormatClears"
+          :errors="errors.pairing_format"
+        />
+
         <EventShapeFields
           v-model="form"
           :locked="shapeLocked"

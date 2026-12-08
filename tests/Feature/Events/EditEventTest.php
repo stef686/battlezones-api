@@ -2,12 +2,15 @@
 
 use App\Actions\Events\SendEventInvite;
 use App\Enums\EventInviteRole;
+use App\Enums\PairingFormat;
 use App\Enums\RegistrationMode;
+use App\Enums\RoundStatus;
 use App\Models\Event;
 use App\Models\EventAttendee;
 use App\Models\EventInvite;
 use App\Models\EventScheduleBlock;
 use App\Models\GameSystem;
+use App\Models\Round;
 use App\Models\User;
 use Illuminate\Support\Facades\Notification;
 
@@ -31,7 +34,7 @@ test('an organiser edits the event a player reads', function () {
         ->and($event->venue_city)->toBe('Croydon');
 });
 
-test('the fields that would break credentials already sent, or the way rounds are made, are refused whatever the event', function () {
+test('the fields that would break credentials already sent, or move the event between states, are refused whatever the event', function () {
     $event = Event::factory()->published()->create([
         'slug' => 'london-grand-tournament',
         'attendee_size' => 2,
@@ -42,9 +45,8 @@ test('the fields that would break credentials already sent, or the way rounds ar
         ->patchJson(route('events.update', ['event' => $event->slug]), [
             'slug' => 'something-else',
             'status' => 'draft',
-            'pairing_format' => 'random',
         ])
-        ->assertJsonValidationErrors(['slug', 'status', 'pairing_format']);
+        ->assertJsonValidationErrors(['slug', 'status']);
 
     expect($event->refresh()->slug)->toBe('london-grand-tournament');
 });
@@ -306,3 +308,65 @@ test('going invite only keeps everyone already entered, and lets in only those h
         ->and($expiredInvitee->can('register', $event))->toBeTrue()
         ->and($claimedInvitee->can('register', $event))->toBeTrue();
 });
+
+test('any organiser changes the pairing format while no round has been paired', function (string $format, Closure $organiserOf) {
+    $event = Event::factory()->published()->create(['pairing_format' => PairingFormat::Swiss]);
+
+    $this->actingAs($organiserOf($event))
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['pairing_format' => $format])
+        ->assertSuccessful()
+        ->assertJsonPath('data.pairing_format', $format)
+        ->assertJsonPath('data.pairing_format_is_fixed', false);
+
+    expect($event->refresh()->pairing_format->value)->toBe($format);
+})->with(['round_robin', 'knockout', 'random'])->with([
+    'the lead organiser' => [fn (Event $event): User => organiserOf($event)],
+    'a co-organiser' => [fn (Event $event): User => coOrganiserOf($event)],
+]);
+
+test('the pairing format is fixed once a round has been paired, draft or not', function (RoundStatus $status) {
+    $event = Event::factory()->active()->create(['pairing_format' => PairingFormat::Swiss]);
+    Round::factory()->for($event)->create(['number' => 1, 'status' => $status]);
+    $organiser = organiserOf($event);
+
+    $this->actingAs($organiser)
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['pairing_format' => 'knockout'])
+        ->assertJsonValidationErrors(['pairing_format' => "Pairing format can't change once a round has been paired."]);
+
+    expect($event->refresh()->pairing_format)->toBe(PairingFormat::Swiss);
+
+    $this->actingAs($organiser)
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['name' => 'Renamed'])
+        ->assertSuccessful()
+        ->assertJsonPath('data.pairing_format_is_fixed', true);
+})->with([
+    'a draft round' => [RoundStatus::Draft],
+    'a live round' => [RoundStatus::Live],
+]);
+
+test('a pairing format that is not offered is refused', function () {
+    $event = Event::factory()->published()->create();
+
+    $this->actingAs(organiserOf($event))
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['pairing_format' => 'ladder'])
+        ->assertJsonValidationErrors(['pairing_format' => 'Choose a pairing format that is available.']);
+});
+
+test('a new pairing format lets go of the settings it cannot hold', function (string $format, bool $opposed, ?int $roundCount) {
+    $event = Event::factory()
+        ->published()
+        ->settings(['requires_opposed_allegiance' => true, 'round_count' => 5])
+        ->create(['pairing_format' => PairingFormat::Swiss]);
+
+    $this->actingAs(organiserOf($event))
+        ->patchJson(route('events.update', ['event' => $event->slug]), ['pairing_format' => $format])
+        ->assertSuccessful()
+        ->assertJsonPath('data.requires_allegiance', $opposed);
+
+    expect($event->refresh()->settings->requiresOpposedAllegiance)->toBe($opposed)
+        ->and($event->settings->roundCount)->toBe($roundCount);
+})->with([
+    'a knockout holds neither' => ['knockout', false, null],
+    'a round robin keeps its round count, but cannot oppose allegiances yet' => ['round_robin', false, 5],
+    'a random event keeps both' => ['random', true, 5],
+]);

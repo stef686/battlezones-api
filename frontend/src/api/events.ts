@@ -89,6 +89,11 @@ export interface EventSummary {
      */
     timezone_is_fixed?: boolean;
     /**
+     * Whether a paired Round, Draft included, now holds the pairing format in
+     * place. Sent with a single Event read for its viewer, never on a listing.
+     */
+    pairing_format_is_fixed?: boolean;
+    /**
      * How many Rounds the Event will run, null while that is not known:
      * open-ended Swiss, or a Round Robin with no round count before Round 1
      * fixes its field.
@@ -126,7 +131,7 @@ export interface EventSummary {
  * block and no documents: every row is the viewer's to run, and the row
  * leads to the hub, which reads the Event in full.
  */
-export type OrganisedEvent = Omit<EventSummary, 'viewer' | 'documents' | 'timezone_is_fixed' | 'round_count' | 'is_taking_entries'>;
+export type OrganisedEvent = Omit<EventSummary, 'viewer' | 'documents' | 'timezone_is_fixed' | 'pairing_format_is_fixed' | 'round_count' | 'is_taking_entries'>;
 
 export interface EventDocument {
     id: number;
@@ -280,6 +285,11 @@ export interface EventChanges {
     registration_mode?: RegistrationMode;
     /** An IANA zone. Refused by the API once the Event has a Schedule block. */
     timezone?: string;
+    /**
+     * Refused by the API once a Round has been paired. Settings the new format
+     * cannot hold are cleared by the API (`settingsClearedBy` says which).
+     */
+    pairing_format?: PairingFormat;
     /** Refused by the API once anybody has entered. */
     game_system_id?: number;
     /** How many Players make an Attendee. Refused once anybody has entered. */

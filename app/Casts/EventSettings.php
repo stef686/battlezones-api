@@ -2,6 +2,7 @@
 
 namespace App\Casts;
 
+use App\Enums\PairingFormat;
 use Illuminate\Contracts\Database\Eloquent\Castable;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use InvalidArgumentException;
@@ -61,6 +62,19 @@ class EventSettings implements Castable
     public function with(array $attributes): self
     {
         return self::fromArray([...$this->toArray(), ...$attributes]);
+    }
+
+    /**
+     * These settings less any $format cannot hold: opposed Allegiances where
+     * it cannot oppose them, a round count where it takes none.
+     */
+    public function fitFor(PairingFormat $format): self
+    {
+        return new self(
+            requiresOpposedAllegiance: $this->requiresOpposedAllegiance && $format->opposesAllegiances(),
+            roundCount: $format->takesRoundCount() ? $this->roundCount : null,
+            standingsVisible: $this->standingsVisible,
+        );
     }
 
     /**

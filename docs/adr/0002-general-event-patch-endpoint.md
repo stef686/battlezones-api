@@ -21,8 +21,9 @@ decision worth remembering.
 
 - `slug` — the Event's public identity. It is in every Invite email, every shared link and every
   SPA route. Changing it silently breaks credentials already in people's inboxes.
-- `status` and `pairing_format` — these drive Round generation and visibility, not presentation.
-  They need their own transitions with their own rules, not a field in a settings form.
+- `status` — it drives visibility and what an Event takes, not presentation. It needs its own
+  transitions with their own rules, not a field in a settings form.
+- `pairing_format` was refused here too, until the amendment below.
 
 ## Amendment: the shape of an Event is editable until the first entry
 
@@ -69,6 +70,27 @@ whether the server knows those depends on how its PHP was packaged (Ubuntu 24.04
 `colour` (the Event Colour, a `#rrggbb` hex or null) is accepted unconditionally. It is
 presentation only: nothing is computed from it, nothing is built against it, and no credential or
 link carries it, so there is no state at which changing it strands anything.
+
+## Amendment: the pairing format is editable until the first Round
+
+`pairing_format` was refused outright, so an Organiser who picked the wrong format in the wizard
+had to ask an admin. It is now accepted, from any Organiser, **while the Event has no Rounds at
+all**, and `prohibited` once one exists, with "Pairing format can't change once a round has been
+paired." Only an available format is accepted, as at creation.
+
+The line is drawn at the first thing built against the old value, as for `attendee_size` and
+`timezone`: the first Round. A Draft Round counts, because it was paired under the old format, and
+a Round Robin's schedule or a Knockout's bracket is read from Round 1. Before it, nothing has been
+paired, so nothing is stranded.
+
+A format cannot hold every setting another can: a Knockout takes no round count and cannot oppose
+Allegiances, and a Round Robin cannot oppose them yet (#276). Creation refuses those combinations,
+but the PATCH does not edit settings, so refusing the switch would leave the Organiser stuck again.
+A change of format instead **clears the settings the new format cannot hold**
+(`EventSettings::fitFor()`), and the Format screen says what will be cleared before saving.
+
+The check races the first pairing, so both sides take the Event's row lock: the PATCH asks again for
+Rounds under it, and pairing reads the format under it.
 
 ## Amendment: the Registration Mode is always editable
 
