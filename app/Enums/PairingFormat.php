@@ -19,8 +19,7 @@ enum PairingFormat: string
     public function isAvailable(): bool
     {
         return match ($this) {
-            self::Swiss, self::RoundRobin, self::Knockout => true,
-            self::Random => false,
+            self::Swiss, self::RoundRobin, self::Knockout, self::Random => true,
         };
     }
 

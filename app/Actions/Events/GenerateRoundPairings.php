@@ -13,6 +13,7 @@ use App\Models\EventAttendee;
 use App\Models\EventScoreType;
 use App\Models\Game;
 use App\Models\Round;
+use App\Services\BlossomMatcher;
 use App\Services\HungarianMatcher;
 use App\Services\KnockoutBracket;
 use App\Services\RoundRobinSchedule;
@@ -24,15 +25,18 @@ use Illuminate\Support\Facades\DB;
  * Pair the next Round of an Event and leave it in Draft for review.
  *
  * A Round Robin follows its schedule, derived afresh from the Round 1 field
- * every time (ADR 0007). Swiss is matched: the field is divided into two
- * sides and matched across them, so the problem is bipartite and exactly
- * solvable. Where the Event opposes Allegiances the sides are the Allegiances
- * themselves; otherwise the ranked field is folded in half.
+ * every time (ADR 0007); a Knockout follows its bracket. A Random Event is
+ * matched by chance over every pairing of the field that avoids a Rematch.
+ * Swiss is matched: the field is divided into two sides and matched across
+ * them, so the problem is bipartite and exactly solvable. Where the Event
+ * opposes Allegiances the sides are the Allegiances themselves; otherwise the
+ * ranked field is folded in half.
  */
 class GenerateRoundPairings
 {
     public function __construct(
         private readonly HungarianMatcher $matcher,
+        private readonly BlossomMatcher $blossomMatcher,
         private readonly StoreGameScores $storeGameScores,
     ) {}
 
@@ -117,6 +121,10 @@ class GenerateRoundPairings
             return $this->pairKnockout($event, $roundNumber, $existing);
         }
 
+        if ($event->pairing_format === PairingFormat::Random) {
+            return $this->pairRandom($event, $roundNumber, $existing);
+        }
+
         $rankingScoreTypes = $this->rankingScoreTypes($event);
         $totals = $this->scoreTotals($event);
 
@@ -140,6 +148,95 @@ class GenerateRoundPairings
         }
 
         return $this->persist($event, $roundNumber, $existing, $this->inTableOrder($ranked, $pairs), $byes);
+    }
+
+    /**
+     * Pair the field by chance, Standings playing no part in who meets whom.
+     * Byes still go by Standings: to the lowest placed without one.
+     *
+     * @throws CannotGeneratePairings
+     */
+    private function pairRandom(Event $event, int $roundNumber, ?Round $existing): Round
+    {
+        // Ties are broken by chance, so the Bye goes to any of those tied for
+        // lowest placed: in Round 1, anyone.
+        $ranked = $this->rankAttendees($event, $this->rankingScoreTypes($event), $this->scoreTotals($event), tiesByChance: true);
+
+        $this->guardField($event, $ranked);
+
+        $byes = $this->byes($event, $ranked, $this->attendeesGivenByes($event));
+        $playing = $this->withoutByes($ranked, $byes)->shuffle()->values();
+
+        $pairs = $this->pairByChance($event, $playing, $this->previousOpponents($event));
+
+        return $this->persist($event, $roundNumber, $existing, $this->inTableOrder($ranked, $pairs), $byes);
+    }
+
+    /**
+     * Match as many Attendees as the field allows with someone they may meet
+     * and have not met, then pair whoever is left over with each other.
+     *
+     * The matching is over every pairing of the field, not across two halves
+     * of it, so a rematch-free Round is found whenever one exists. It is also
+     * maximum: no two Attendees left over could have met afresh, so each pair
+     * of them is a rematch and there are as few rematches as the field
+     * allows. Chance comes from the order the field is shuffled into.
+     *
+     * @param  Collection<int, EventAttendee>  $playing  in the order chance put them
+     * @param  array<int, array<int, true>>  $previousOpponents
+     * @return list<array{EventAttendee, EventAttendee}>
+     */
+    private function pairByChance(Event $event, Collection $playing, array $previousOpponents): array
+    {
+        $opposesAllegiances = $event->settings->requiresOpposedAllegiance;
+        $neighbours = [];
+
+        foreach ($playing as $index => $attendee) {
+            $neighbours[$index] = [];
+
+            foreach ($playing as $otherIndex => $other) {
+                $mayMeet = $index !== $otherIndex
+                    && ! isset($previousOpponents[$attendee->id][$other->id])
+                    && (! $opposesAllegiances || $attendee->allegiance !== $other->allegiance);
+
+                if ($mayMeet) {
+                    $neighbours[$index][] = $otherIndex;
+                }
+            }
+        }
+
+        $pairs = [];
+        $leftOver = [];
+
+        foreach ($this->blossomMatcher->maximumMatching($neighbours) as $index => $mate) {
+            if ($mate === null) {
+                $leftOver[] = $playing[$index];
+            } elseif ($index < $mate) {
+                $pairs[] = [$playing[$index], $playing[$mate]];
+            }
+        }
+
+        return [...$pairs, ...$this->pairLeftOver($leftOver, $opposesAllegiances)];
+    }
+
+    /**
+     * Each matched pair takes one Attendee of each Allegiance, and the Byes
+     * have evened the two sides out, so as many of each are left over.
+     *
+     * @param  list<EventAttendee>  $leftOver
+     * @return list<array{EventAttendee, EventAttendee}>
+     */
+    private function pairLeftOver(array $leftOver, bool $opposesAllegiances): array
+    {
+        if (! $opposesAllegiances) {
+            /** @var list<array{EventAttendee, EventAttendee}> */
+            return array_chunk($leftOver, 2);
+        }
+
+        $loyalists = array_values(array_filter($leftOver, fn (EventAttendee $attendee): bool => $attendee->allegiance === Allegiance::Loyalist));
+        $traitors = array_values(array_filter($leftOver, fn (EventAttendee $attendee): bool => $attendee->allegiance === Allegiance::Traitor));
+
+        return array_map(null, $loyalists, $traitors);
     }
 
     /**
@@ -396,22 +493,27 @@ class GenerateRoundPairings
 
     /**
      * The field in Standings order: each ranking Score Type in precedence,
-     * then by id so that a given field always ranks the same way.
+     * then by id so that a given field always ranks the same way, or, where
+     * $tiesByChance, in an order chance decides.
      *
      * @param  Collection<int, EventScoreType>  $rankingScoreTypes
      * @param  array<int, array<int, float>>  $totals
      * @return Collection<int, EventAttendee>
      */
-    private function rankAttendees(Event $event, Collection $rankingScoreTypes, array $totals): Collection
+    private function rankAttendees(Event $event, Collection $rankingScoreTypes, array $totals, bool $tiesByChance = false): Collection
     {
         // A Dropped Attendee is not in the field: it left, and pairing it
         // would sit an opponent across from an empty chair. Its results still
         // count for everyone it already played, which the totals carry.
         $attendees = $event->attendees()->whereNull('dropped_at')->orderBy('id')->sharedLock()->get();
 
+        if ($tiesByChance) {
+            $attendees = $attendees->shuffle()->values();
+        }
+
         $keys = [];
 
-        foreach ($attendees as $attendee) {
+        foreach ($attendees as $position => $attendee) {
             $key = [];
 
             foreach ($rankingScoreTypes as $scoreType) {
@@ -420,7 +522,7 @@ class GenerateRoundPairings
                 $key[] = $scoreType->sort_direction === SortDirection::Desc ? -$total : $total;
             }
 
-            $key[] = (float) $attendee->id;
+            $key[] = (float) ($tiesByChance ? $position : $attendee->id);
             $keys[$attendee->id] = $key;
         }
 
@@ -558,26 +660,42 @@ class GenerateRoundPairings
      */
     private function divide(Event $event, Collection $ranked, array $alreadyGivenByes): array
     {
+        $byes = $this->byes($event, $ranked, $alreadyGivenByes);
+
         if ($event->settings->requiresOpposedAllegiance) {
-            $loyalists = $ranked->where('allegiance', Allegiance::Loyalist)->values();
-            $traitors = $ranked->where('allegiance', Allegiance::Traitor)->values();
-
-            $majority = $loyalists->count() >= $traitors->count() ? $loyalists : $traitors;
-            $byes = $this->chooseByes($majority, abs($loyalists->count() - $traitors->count()), $alreadyGivenByes);
-
             return [
-                $this->withoutByes($loyalists, $byes),
-                $this->withoutByes($traitors, $byes),
+                $this->withoutByes($ranked->where('allegiance', Allegiance::Loyalist)->values(), $byes),
+                $this->withoutByes($ranked->where('allegiance', Allegiance::Traitor)->values(), $byes),
                 $byes,
             ];
         }
-
-        $byes = $this->chooseByes($ranked, $ranked->count() % 2, $alreadyGivenByes);
 
         $playing = $this->withoutByes($ranked, $byes);
         $half = intdiv($playing->count(), 2);
 
         return [$playing->take($half)->values(), $playing->skip($half)->values(), $byes];
+    }
+
+    /**
+     * Whoever sits out so the rest can all be paired: the majority
+     * Allegiance's surplus where the Event opposes them, otherwise one
+     * Attendee from an odd field.
+     *
+     * @param  Collection<int, EventAttendee>  $ranked
+     * @param  array<int, true>  $alreadyGivenByes
+     * @return list<EventAttendee>
+     */
+    private function byes(Event $event, Collection $ranked, array $alreadyGivenByes): array
+    {
+        if (! $event->settings->requiresOpposedAllegiance) {
+            return $this->chooseByes($ranked, $ranked->count() % 2, $alreadyGivenByes);
+        }
+
+        $loyalists = $ranked->where('allegiance', Allegiance::Loyalist)->values();
+        $traitors = $ranked->where('allegiance', Allegiance::Traitor)->values();
+        $majority = $loyalists->count() >= $traitors->count() ? $loyalists : $traitors;
+
+        return $this->chooseByes($majority, abs($loyalists->count() - $traitors->count()), $alreadyGivenByes);
     }
 
     /**

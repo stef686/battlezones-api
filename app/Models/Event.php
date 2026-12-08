@@ -584,7 +584,7 @@ class Event extends Model
      *
      * Every format runs to its round count where it has one: a Round Robin
      * stops part way through its schedule, or starts it again past its end
-     * (#274). Without one, Swiss is open-ended and a Round Robin plays its
+     * (#274). Without one, Swiss and Random are open-ended and a Round Robin plays its
      * schedule once, which is only known once Round 1 has fixed the field
      * (ADR 0007). A Knockout never has one: it runs ⌈log₂ N⌉ Rounds of the
      * field Round 1 placed, or of the entries so far before Round 1 exists.
