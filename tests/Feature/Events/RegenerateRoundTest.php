@@ -104,13 +104,31 @@ test('the old bye is not counted as already given, nor its match points kept', f
 });
 
 test('the bye can move, taking its match points with it', function () {
-    [$event, $round] = draftRoundOf(attendees: 3);
-    $oldByeHolder = $round->games()->where('is_bye', true)->sole()->attendees()->sole();
+    $event = pairableEvent();
+    [$winner, $loser, $earlierByeHolder] = EventAttendee::factory()->count(3)->for($event)->withMember()->create()->all();
+    $victoryPoints = $event->scoreTypes()->where('slug', 'victory-points')->sole();
 
-    // The Bye goes by chance among the level field, so its holder drops out
-    // and a newcomer keeps the field odd: the Bye has to go elsewhere.
-    $oldByeHolder->forceFill(['dropped_at' => now()])->save();
-    EventAttendee::factory()->for($event)->withMember()->create();
+    $roundOne = Round::factory()->for($event)->live()->create(['number' => 1]);
+    $game = $roundOne->games()->create(['table_number' => 1, 'is_bye' => false]);
+    $game->attendees()->attach([$winner->id, $loser->id]);
+    app(StoreGameScores::class)->execute($game, [
+        $winner->id => [$victoryPoints->id => 20],
+        $loser->id => [$victoryPoints->id => 10],
+    ]);
+    $bye = $roundOne->games()->create(['table_number' => null, 'is_bye' => true]);
+    $bye->attendees()->attach($earlierByeHolder->id);
+    app(StoreGameScores::class)->awardByeWin($bye);
+
+    // The loser is lowest placed without a Bye, so Round 2's Bye is theirs.
+    $round = generatePairings($event);
+    $oldByeHolder = $round->games()->where('is_bye', true)->sole()->attendees()->sole();
+    $oldByeHolderScores = GameScore::query()->where('event_attendee_id', $loser->id)->count();
+
+    expect($oldByeHolder->id)->toBe($loser->id);
+
+    // Two newcomers enter below the loser, keeping the field odd: the Bye
+    // has to move to one of them, the loser staying in the field.
+    $newcomers = EventAttendee::factory()->count(2)->for($event)->withMember()->create();
 
     $this->actingAs(organiserOf($event))
         ->postJson(regenerateRoute($event, $round))
@@ -118,9 +136,11 @@ test('the bye can move, taking its match points with it', function () {
 
     $newByeHolder = $round->games()->where('is_bye', true)->sole()->attendees()->sole();
     $matchPoints = $event->scoreTypes()->where('slug', 'match-points')->sole();
+    $paired = $round->games()->with('attendees')->get()->flatMap->attendees->pluck('id');
 
-    expect($newByeHolder->id)->not->toBe($oldByeHolder->id)
-        ->and(GameScore::query()->where('event_attendee_id', $oldByeHolder->id)->exists())->toBeFalse()
+    expect($newcomers->pluck('id'))->toContain($newByeHolder->id)
+        ->and($paired)->toContain($loser->id)
+        ->and(GameScore::query()->where('event_attendee_id', $loser->id)->count())->toBe($oldByeHolderScores - 1)
         ->and(GameScore::query()
             ->where('event_attendee_id', $newByeHolder->id)
             ->where('event_score_type_id', $matchPoints->id)
