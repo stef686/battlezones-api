@@ -1792,6 +1792,55 @@ describe('an organiser taking back a live round', () => {
         expect(view.find('[data-testid="draft-badge"]').exists()).toBe(false);
     });
 
+    it('still says why once the round it re-reads can no longer be unpublished', async () => {
+        let refused = false;
+        const fetch = vi.fn((url: string, init?: RequestInit) => {
+            const path = String(url).replace('https://api.test', '').split('?')[0] ?? '';
+
+            if (init?.method === 'DELETE' && path.endsWith('/rounds/4/publish')) {
+                refused = true;
+
+                return Promise.resolve({
+                    ok: false,
+                    status: 422,
+                    headers: new Headers(),
+                    json: () => Promise.resolve({ message: 'Round 2 has results in, so it cannot be unpublished.' }),
+                });
+            }
+
+            // A Player reported while the Organiser was deciding.
+            const body = path.endsWith('/rounds/4')
+                ? (refused ? ROUND : unplayed())
+                : path.endsWith('/rounds') ? LIVE_ROUNDS : path.endsWith('/pulse') ? PULSE : organiserEvent();
+
+            return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
+        });
+
+        vi.stubGlobal('fetch', fetch);
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        await view.get('[data-testid="unpublish-round"]').trigger('click');
+        await view.get('[data-testid="unpublish-round-confirm-confirm"]').trigger('click');
+        await flushPromises();
+
+        expect(view.find('[data-testid="unpublish-round"]').exists()).toBe(false);
+        expect(view.get('[data-testid="live-actions-problem"]').text()).toContain('Round 2 has results in');
+    });
+
+    it('waits for the rounds of a round robin before offering it', async () => {
+        stubApi(routes({
+            [`/api/events/${EVENT_SLUG}`]: { status: 200, body: { data: { ...organiserEvent().data, pairing_format: 'round_robin' } } },
+            [`/api/events/${EVENT_SLUG}/rounds`]: { status: 500, body: { message: 'Server Error' } },
+        }));
+
+        const view = mountView(RoundView, { eventSlug: EVENT_SLUG, roundId: '4' });
+        await flushPromises();
+
+        expect(view.find('[data-testid="unpublish-round"]').exists()).toBe(false);
+    });
+
     it('offers it on an earlier live round outside a round robin', async () => {
         stubApi(routes({
             [`/api/events/${EVENT_SLUG}/rounds`]: {

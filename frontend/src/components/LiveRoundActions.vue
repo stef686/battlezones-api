@@ -10,6 +10,11 @@
  *
  * Players stop seeing the pairings, so it is asked first. The Organiser stays
  * on the Round, which comes back as a Draft with the Draft's controls.
+ *
+ * A refusal is handed to the Round screen (`v-model:problem`) rather than
+ * kept here: the commonest one — a result came in meanwhile — is exactly the
+ * one that, once the Round is read again, takes this button away, and the
+ * reason would go with it.
  */
 import { useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
@@ -18,7 +23,6 @@ import { useApiClient } from '@/api';
 import { ApiError } from '@/api/errors';
 import { keys } from '@/api/keys';
 import { roundTitle, unpublishRound, type RoundDetail } from '@/api/rounds';
-import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { useDraftRoundWrites } from '@/composables/useDraftRoundWrites';
@@ -34,7 +38,7 @@ const { replaceRound, rereadRound } = useDraftRoundWrites(() => props.eventSlug)
 
 const confirming = ref(false);
 const unpublishing = ref(false);
-const problem = ref<string | null>(null);
+const problem = defineModel<string | null>('problem', { required: true });
 
 const title = computed(() => roundTitle(props.round));
 
@@ -76,14 +80,6 @@ async function unpublish(): Promise<void> {
     >
       {{ unpublishing ? 'Unpublishing…' : 'Unpublish' }}
     </AppButton>
-
-    <AppAlert
-      v-if="problem !== null"
-      data-testid="live-actions-problem"
-      tone="error"
-    >
-      {{ problem }}
-    </AppAlert>
 
     <ConfirmDialog
       v-model:open="confirming"
