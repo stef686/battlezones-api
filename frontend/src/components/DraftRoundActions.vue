@@ -68,8 +68,12 @@ async function publish(): Promise<void> {
 
     queryClient.setQueryData(keys.round(props.eventSlug, props.round.id), published);
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug) }),
+      // Exact: the publish answered with this Round, and no other changed.
+      queryClient.invalidateQueries({ queryKey: keys.rounds(props.eventSlug), exact: true }),
       queryClient.invalidateQueries({ queryKey: keys.event(props.eventSlug), exact: true }),
+      // An Organiser who also plays now has a Game to be told about. The
+      // pulse needs no nudge: it starts once the Event reads as active.
+      queryClient.invalidateQueries({ queryKey: keys.myGame(props.eventSlug) }),
     ]);
   } catch (caught) {
     problem.value = caught instanceof ApiError ? caught.message : 'The round could not be published.';

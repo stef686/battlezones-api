@@ -1045,7 +1045,10 @@ describe('an organiser reviewing a draft round', () => {
 
         const reads = (suffix: string) => fetch.mock.calls
             .filter(([url, init]) => String(url).split('?')[0]?.endsWith(suffix) && (init?.method ?? 'GET') === 'GET').length;
-        const before = { rounds: reads('/rounds'), event: reads(`/events/${EVENT_SLUG}`) };
+        const before = { rounds: reads('/rounds'), round: reads('/rounds/4'), event: reads(`/events/${EVENT_SLUG}`) };
+
+        // An Organiser who also plays has a Game of their own in the Round.
+        queryClient.setQueryData(keys.myGame(EVENT_SLUG), { data: null });
 
         await view.get('[data-testid="publish-round-confirm-confirm"]').trigger('click');
         await flushPromises();
@@ -1056,6 +1059,9 @@ describe('an organiser reviewing a draft round', () => {
         expect(view.find('[data-testid="draft-actions"]').exists()).toBe(false);
         expect(reads('/rounds')).toBeGreaterThan(before.rounds);
         expect(reads(`/events/${EVENT_SLUG}`)).toBeGreaterThan(before.event);
+        // The publish answered with the Round itself, so it is not read again.
+        expect(reads('/rounds/4')).toBe(before.round);
+        expect(queryClient.getQueryState(keys.myGame(EVENT_SLUG))?.isInvalidated).toBe(true);
     });
 
     it('does nothing when the organiser thinks better of it', async () => {
