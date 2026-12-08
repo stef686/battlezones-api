@@ -50,6 +50,7 @@ test('avoiding rematches is refused on edit for any format but random, including
 })->with([
     'a swiss event' => [PairingFormat::Swiss, ['settings' => ['avoids_rematches' => false]]],
     'a random event being made swiss' => [PairingFormat::Random, ['pairing_format' => 'swiss', 'settings' => ['avoids_rematches' => false]]],
+    'a swiss event, sent empty' => [PairingFormat::Swiss, ['settings' => ['avoids_rematches' => null]]],
 ]);
 
 test('an event being made random may turn avoiding rematches off with it', function () {
@@ -75,4 +76,42 @@ test('a player cannot change it', function () {
     $this->actingAs(playerOf($event))
         ->patchJson(updateEventRoute($event), ['settings' => ['avoids_rematches' => false]])
         ->assertForbidden();
+});
+
+test('a format changed away from random keeps the choice, and an empty value cannot reset it', function () {
+    $event = Event::factory()->published()->settings(['avoids_rematches' => false])->create(['pairing_format' => PairingFormat::Random]);
+    $organiser = organiserOf($event);
+
+    $this->actingAs($organiser)->patchJson(updateEventRoute($event), ['pairing_format' => 'swiss'])->assertSuccessful();
+    $this->actingAs($organiser)
+        ->patchJson(updateEventRoute($event), ['settings' => ['avoids_rematches' => null]])
+        ->assertUnprocessable();
+
+    expect($event->refresh()->settings->avoidsRematches)->toBeFalse();
+});
+
+test('a setting written elsewhere since the request read the event is kept', function () {
+    $event = Event::factory()->published()->create(['pairing_format' => PairingFormat::Random]);
+    $organiser = organiserOf($event);
+    $written = false;
+
+    // An admin turns Standings on just after this request has bound the Event.
+    Event::retrieved(function (Event $retrieved) use ($event, &$written): void {
+        if ($written || $retrieved->isNot($event)) {
+            return;
+        }
+
+        $written = true;
+        DB::table('events')->where('id', $event->getKey())->update([
+            'settings' => json_encode($retrieved->settings->with(['standings_visible' => true])->toArray()),
+        ]);
+    });
+
+    $this->actingAs($organiser)
+        ->patchJson(updateEventRoute($event), ['settings' => ['avoids_rematches' => false]])
+        ->assertSuccessful();
+
+    expect($written)->toBeTrue()
+        ->and($event->refresh()->settings->standingsVisible)->toBeTrue()
+        ->and($event->settings->avoidsRematches)->toBeFalse();
 });

@@ -11,6 +11,7 @@
 import { computed, useId } from 'vue';
 
 import AvoidRematchesField from '@/components/AvoidRematchesField.vue';
+import SwitchField from '@/components/SwitchField.vue';
 import TextField from '@/components/TextField.vue';
 import type { PairingFormat } from '@/api/events';
 import { canOpposeAllegiances, derivesRoundCount, PAIRING_FORMATS, type EventPlay, type FieldErrors } from '@/lib/event-fields';
@@ -62,8 +63,6 @@ const roundCountHint = computed(() => (model.value.pairing_format === 'round_rob
   : 'Leave empty to keep adding rounds until you finish.'));
 
 const formatName = useId();
-const allegianceId = useId();
-const allegianceHintId = useId();
 </script>
 
 <template>
@@ -134,40 +133,14 @@ const allegianceHintId = useId();
       @update:model-value="update('round_count', $event)"
     />
 
-    <div class="flex items-start justify-between gap-4">
-      <div>
-        <label
-          :for="allegianceId"
-          class="block text-sm font-medium text-foreground"
-        >
-          Players pick a side (Allegiance)
-        </label>
-        <p
-          :id="allegianceHintId"
-          class="mt-1 text-sm text-muted-foreground"
-        >
-          {{ allegianceHint }}
-        </p>
-      </div>
-
-      <!-- Preline's switch: a real checkbox under the drawn track, so the
-           keyboard, the label and a screen reader all reach it. -->
-      <span class="relative inline-block h-6 w-11 shrink-0">
-        <input
-          :id="allegianceId"
-          type="checkbox"
-          role="switch"
-          :checked="model.requires_opposed_allegiance"
-          :disabled="!allegianceAvailable"
-          :aria-describedby="allegianceHintId"
-          data-testid="event-allegiance"
-          class="peer absolute inset-0 z-10 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-          @change="update('requires_opposed_allegiance', ($event.target as HTMLInputElement).checked)"
-        >
-        <span class="absolute inset-0 rounded-full bg-surface transition-colors duration-200 ease-in-out peer-disabled:opacity-50 peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2" />
-        <span class="absolute start-0.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-switch shadow-xs transition-transform duration-200 ease-in-out peer-checked:translate-x-full" />
-      </span>
-    </div>
+    <SwitchField
+      :model-value="model.requires_opposed_allegiance"
+      label="Players pick a side (Allegiance)"
+      :hint="allegianceHint"
+      :disabled="!allegianceAvailable"
+      testid="event-allegiance"
+      @update:model-value="update('requires_opposed_allegiance', $event)"
+    />
 
     <AvoidRematchesField
       v-if="model.pairing_format === 'random'"
