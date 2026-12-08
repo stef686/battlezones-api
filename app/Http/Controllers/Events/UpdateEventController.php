@@ -24,7 +24,19 @@ class UpdateEventController extends Controller
     public function __invoke(UpdateEventRequest $request, Event $event): EventResource
     {
         DB::transaction(function () use ($request, $event): void {
+            // The settings are one JSON column, written whole. Read afresh
+            // under the Event's row lock, so a setting another write changed
+            // since this request bound the Event is kept, not written back
+            // over, whether this sets one or a new format clears some.
+            $locked = Event::query()->whereKey($event->getKey())->lockForUpdate()->firstOrFail();
+            $event->settings = $locked->settings;
+            $event->syncOriginalAttribute('settings');
+
             $event->fill($request->eventAttributes());
+
+            if ($request->settingsChanges() !== []) {
+                $event->settings = $event->settings->with($request->settingsChanges());
+            }
 
             if ($event->isDirty('pairing_format')) {
                 $this->ensureNoRoundUnderTheOldFormat($event);
@@ -42,15 +54,13 @@ class UpdateEventController extends Controller
     /**
      * The request refused the format once a Round existed, but a first Round
      * could be paired between that check and this write. Pairing takes the
-     * Event's row lock before reading the format, so taking it here and
-     * asking again means one of the two sees the other.
+     * Event's row lock before reading the format, so asking again under that
+     * lock, which the caller holds, means one of the two sees the other.
      *
      * @throws ValidationException
      */
     private function ensureNoRoundUnderTheOldFormat(Event $event): void
     {
-        Event::query()->whereKey($event->getKey())->lockForUpdate()->first();
-
         if ($event->hasRounds()) {
             throw ValidationException::withMessages(['pairing_format' => UpdateEventRequest::PAIRING_FORMAT_FIXED]);
         }

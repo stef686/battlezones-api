@@ -17,10 +17,10 @@ import { keys } from '@/api/keys';
 import { fetchScoreTypes, replaceScoreTypes } from '@/api/score-types';
 import AppAlert from '@/components/AppAlert.vue';
 import AppButton from '@/components/AppButton.vue';
+import AvoidRematchesField from '@/components/AvoidRematchesField.vue';
 import BackLink from '@/components/BackLink.vue';
 import EventShapeFields from '@/components/EventShapeFields.vue';
 import MissingNotice from '@/components/MissingNotice.vue';
-import AvoidRematchesField from '@/components/AvoidRematchesField.vue';
 import PairingFormatField from '@/components/PairingFormatField.vue';
 import ScoreTypeListEditor from '@/components/ScoreTypeListEditor.vue';
 import {

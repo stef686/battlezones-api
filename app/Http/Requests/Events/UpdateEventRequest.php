@@ -122,7 +122,8 @@ class UpdateEventRequest extends FormRequest
             'settings' => ['sometimes', 'array:avoids_rematches'],
             'settings.avoids_rematches' => $this->resolvedPairingFormat() === PairingFormat::Random
                 ? ['sometimes', 'boolean']
-                : ['prohibited'],
+                // Not `prohibited`, which lets an empty value through.
+                : ['missing'],
 
             // Refused loudly rather than quietly dropped, so a caller that
             // tries is told why instead of watching a change not happen.
@@ -142,7 +143,7 @@ class UpdateEventRequest extends FormRequest
             'attendee_size.prohibited' => 'The team size cannot change once somebody has entered: every entry was built at the current size.',
             'pairing_format.prohibited' => self::PAIRING_FORMAT_FIXED,
             'pairing_format.Illuminate\\Validation\\Rules\\Enum' => 'Choose a pairing format that is available.',
-            'settings.avoids_rematches.prohibited' => StoreEventRequest::AVOIDS_REMATCHES_RANDOM_ONLY,
+            'settings.avoids_rematches.missing' => StoreEventRequest::AVOIDS_REMATCHES_RANDOM_ONLY,
             'timezone.prohibited' => 'The timezone cannot change once the event has a schedule: the schedule is written in it.',
         ];
     }
@@ -172,23 +173,27 @@ class UpdateEventRequest extends FormRequest
     }
 
     /**
-     * The validated changes, with the settings sent laid over the Event's
-     * own rather than replacing them.
+     * The validated changes to the Event's own columns.
      *
      * @return array<string, mixed>
      */
     public function eventAttributes(): array
     {
-        $attributes = $this->safe()->except('settings');
+        return $this->safe()->except('settings');
+    }
 
-        /** @var array<string, mixed>|null $settings */
-        $settings = $this->validated('settings');
+    /**
+     * The settings sent, to be laid over the Event's stored settings rather
+     * than replacing them. Empty when none were sent.
+     *
+     * @return array<string, mixed>
+     */
+    public function settingsChanges(): array
+    {
+        /** @var array<string, mixed> $settings */
+        $settings = $this->validated('settings') ?? [];
 
-        if ($settings !== null && $settings !== []) {
-            $attributes['settings'] = $this->event()->settings->with($settings);
-        }
-
-        return $attributes;
+        return $settings;
     }
 
     /**
