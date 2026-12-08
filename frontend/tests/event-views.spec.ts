@@ -28,6 +28,7 @@ function eventBody(overrides: Record<string, unknown> = {}) {
             max_attendees: 32,
             attendee_size: 2,
             requires_allegiance: true,
+            registration_mode: 'open',
             registration_closes_at: null,
             attendees_count: 18,
             is_full: false,
@@ -266,6 +267,69 @@ describe('the event page', () => {
         await flushPromises();
 
         expect(outsider.find('[data-testid="register-link"]').exists()).toBe(true);
+    });
+});
+
+describe('entry by invitation', () => {
+    function readerWho(mayRegister: boolean) {
+        return {
+            is_organiser: false,
+            is_lead_organiser: false,
+            is_attendee: false,
+            attendee_id: null,
+            permissions: { organise: false, register: mayRegister, manage_organisers: false },
+        };
+    }
+
+    async function eventScreen(overrides: Record<string, unknown>) {
+        stubApi({ [`/api/events/${EVENT_SLUG}`]: { status: 200, body: eventBody(overrides) } });
+
+        const view = mountView(EventView);
+        await flushPromises();
+
+        return view;
+    }
+
+    it('tells a guest that entry is by invitation only', async () => {
+        const view = await eventScreen({ registration_mode: 'invite_only', viewer: null });
+
+        expect(view.get('[data-testid="invitation-only"]').text()).toBe('Entry is by invitation only.');
+        expect(view.find('[data-testid="register-link"]').exists()).toBe(false);
+    });
+
+    it('tells a player who was not invited, in place of the enter button', async () => {
+        const view = await eventScreen({ registration_mode: 'invite_only', viewer: readerWho(false) });
+
+        expect(view.find('[data-testid="invitation-only"]').exists()).toBe(true);
+        expect(view.find('[data-testid="register-link"]').exists()).toBe(false);
+    });
+
+    it('offers an invited player the enter button', async () => {
+        const view = await eventScreen({ registration_mode: 'invite_only', viewer: readerWho(true) });
+
+        expect(view.find('[data-testid="register-link"]').exists()).toBe(true);
+        expect(view.find('[data-testid="invitation-only"]').exists()).toBe(false);
+    });
+
+    it('says nothing of invitations to someone already entered, or where entry is shut for another reason', async () => {
+        const entered = await eventScreen({
+            registration_mode: 'invite_only',
+            viewer: { ...readerWho(false), is_attendee: true, attendee_id: 9 },
+        });
+        expect(entered.find('[data-testid="invitation-only"]').exists()).toBe(false);
+
+        const full = await eventScreen({ registration_mode: 'invite_only', is_full: true, viewer: readerWho(false) });
+        expect(full.find('[data-testid="invitation-only"]').exists()).toBe(false);
+
+        const closed = await eventScreen({
+            registration_mode: 'invite_only',
+            registration_closes_at: '2020-01-01T00:00:00Z',
+            viewer: readerWho(false),
+        });
+        expect(closed.find('[data-testid="invitation-only"]').exists()).toBe(false);
+
+        const open = await eventScreen({ viewer: readerWho(false) });
+        expect(open.find('[data-testid="invitation-only"]').exists()).toBe(false);
     });
 });
 

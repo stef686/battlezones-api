@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Events;
 
 use App\Enums\Country;
+use App\Enums\RegistrationMode;
 use App\Http\Requests\Events\Concerns\ValidatesEventColour;
 use App\Models\Event;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -20,7 +21,8 @@ use Knuckles\Scribe\Attributes\BodyParam;
  * refused conditionally — only once somebody has entered, because until then
  * nothing has been built at the old party size and no Faction has been chosen
  * against the old Game System. The timezone is refused once a Schedule block
- * exists, because every block's day is read in it. See
+ * exists, because every block's day is read in it. Colour and
+ * registration_mode are accepted in any state: neither strands anything. See
  * docs/adr/0002-general-event-patch-endpoint.md before adding a field.
  */
 #[BodyParam('name', 'string', 'What the Event is called.', required: false, example: 'London Grand Tournament')]
@@ -34,6 +36,7 @@ use Knuckles\Scribe\Attributes\BodyParam;
 #[BodyParam('registration_closes_at', 'string', 'When entry closes, as an ISO 8601 timestamp.', required: false, example: '2026-09-05T23:59:00+01:00')]
 #[BodyParam('max_attendees', 'integer', 'How many parties may enter. Null for no limit, and never fewer than have already entered.', required: false, example: 32)]
 #[BodyParam('colour', 'string', 'The Event Colour, as a lowercase #rrggbb hex. Null for the platform colour.', required: false, example: '#c2410c')]
+#[BodyParam('registration_mode', 'string', 'Who may enter from now on: `open` for anyone, `invite_only` for those holding an Invite. Never removes anyone already entered.', required: false, enum: RegistrationMode::class, example: 'invite_only')]
 #[BodyParam('timezone', 'string', 'The IANA timezone the venue keeps. Refused once the Event has a Schedule block.', required: false, example: 'Europe/London')]
 #[BodyParam('game_system_id', 'integer', 'The Game System the Event is played under. Refused once anybody has entered.', required: false, example: 4)]
 #[BodyParam('attendee_size', 'integer', 'How many Players make up an Attendee: 1 for singles, up to 8. Refused once anybody has entered.', required: false, example: 2)]
@@ -78,6 +81,10 @@ class UpdateEventRequest extends FormRequest
             // Presentation only, so editable whatever state the Event is in
             // (ADR 0002 amendment).
             'colour' => ['sometimes', ...$this->colourRules()],
+            // Governs who may enter from now on, never who is already in, so
+            // it strands nothing and is editable in any state (ADR 0002
+            // amendment).
+            'registration_mode' => ['sometimes', 'required', Rule::enum(RegistrationMode::class)],
 
             // The shape an Event's entries are built at. Free while nobody
             // has entered; refused loudly the moment somebody has, because

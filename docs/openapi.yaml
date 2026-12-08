@@ -1176,6 +1176,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true
@@ -1251,6 +1253,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true
@@ -1600,6 +1604,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true
@@ -1693,6 +1699,12 @@ paths:
                 colour:
                   type: string
                   description: 'The Event Colour, as a lowercase #rrggbb hex. Null for the platform colour.'
+                registration_mode:
+                  type: string
+                  description: 'Who may enter from now on: `open` for anyone, `invite_only` for those holding an Invite. Never removes anyone already entered.'
+                  enum:
+                    - open
+                    - invite_only
                 game_system_id:
                   type: integer
                   description: 'The Game System the Event is played under. Refused once anybody has entered.'
@@ -4371,6 +4383,8 @@ paths:
                           type: integer
                         requires_allegiance:
                           type: boolean
+                        registration_mode:
+                          type: string
                         registration_closes_at:
                           type: string
                           nullable: true
@@ -4500,6 +4514,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true
@@ -4583,6 +4599,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true
@@ -4675,6 +4693,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true
@@ -4793,6 +4813,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true
@@ -4905,6 +4927,8 @@ paths:
                         type: integer
                       requires_allegiance:
                         type: boolean
+                      registration_mode:
+                        type: string
                       registration_closes_at:
                         type: string
                         nullable: true

@@ -54,6 +54,9 @@ class EventResource extends JsonResource
             // how many people to ask for.
             'attendee_size' => $this->attendee_size,
             'requires_allegiance' => $this->settings->requiresOpposedAllegiance,
+            // Who may enter: anyone, or only those holding an Invite. Sent to
+            // everyone, so the Event screen can say entry is by invitation.
+            'registration_mode' => $this->registration_mode->value,
             'registration_closes_at' => $this->registration_closes_at?->toIso8601ZuluString(),
             // Present only where the caller counted, so the listing does not
             // pay for a count nobody reads.

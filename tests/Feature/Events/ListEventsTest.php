@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RegistrationMode;
 use App\Models\Event;
 use App\Models\GameSystem;
 
@@ -73,4 +74,12 @@ test('it can be searched by name', function () {
 test('it rejects unknown status values', function () {
     $this->getJson(route('events.index', ['status' => 'bogus']))
         ->assertUnprocessable();
+});
+
+test('each event says who may enter it', function () {
+    Event::factory()->published()->create(['registration_mode' => RegistrationMode::InviteOnly]);
+
+    $this->getJson(route('events.index'))
+        ->assertSuccessful()
+        ->assertJsonPath('data.0.registration_mode', 'invite_only');
 });

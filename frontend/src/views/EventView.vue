@@ -64,6 +64,28 @@ const places = computed(() => {
 const viewer = computed(() => event.value?.viewer ?? null);
 
 /**
+ * Why there is no Enter button, where the reason is the Invite they do not
+ * hold. A guest is told too: signing in would not let them in. Where entry
+ * is shut for another reason — full, closed, called off — that reason stands
+ * and nothing is said of invitations.
+ */
+const entryIsByInvitation = computed(() => {
+  const loaded = event.value;
+
+  if (loaded === undefined || loaded.registration_mode !== 'invite_only' || !takesChanges(loaded)) {
+    return false;
+  }
+
+  const closed = loaded.registration_closes_at !== null && new Date(loaded.registration_closes_at) <= new Date();
+
+  if (loaded.is_full || closed) {
+    return false;
+  }
+
+  return viewer.value === null || (!viewer.value.is_attendee && !viewer.value.permissions.register);
+});
+
+/**
  * The table this Player is on right now.
  *
  * My game is not a nav chip — it only means anything while a Round is live —
@@ -165,6 +187,14 @@ const liveGame = computed(() => myGame.value?.data ?? null);
       >
         Enter this event
       </RouterLink>
+
+      <p
+        v-else-if="entryIsByInvitation"
+        data-testid="invitation-only"
+        class="text-center text-sm text-muted-foreground-1"
+      >
+        Entry is by invitation only.
+      </p>
 
       <section
         v-if="venue.length > 0"
