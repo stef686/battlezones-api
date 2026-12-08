@@ -1761,7 +1761,7 @@ export interface paths {
         post: operations["dropATeam"];
         /**
          * Undrop a Team
-         * @description Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422. In a Knockout, a Drop can be reversed only while the next Round is a Draft (pairing it again then puts the Attendee back); once that Round is Live it is refused with 422, unless the Attendee was knocked out in their last Game.
+         * @description Organisers only. Clears a Drop, so the Attendee is paired again from the next Round generated. An Attendee that is not Dropped is refused with 422. In a Knockout, a Drop can be reversed only while the next Round is a Draft, which is then paired again in the same request to put the Attendee back; once that Round is Live it is refused with 422, unless the Attendee was knocked out in their last Game. `undrop_pairs_draft_round` on the Attendee says beforehand whether an undrop will pair a Draft again.
          */
         delete: operations["undropATeam"];
         options?: never;
@@ -3886,6 +3886,7 @@ export interface operations {
                             has_been_paired?: boolean;
                             dropped_at?: string | null;
                             paired_in_draft_round?: boolean;
+                            undrop_pairs_draft_round?: boolean;
                             members?: unknown[];
                             checked_in_at?: string | null;
                             painting_entered?: boolean;
@@ -7643,6 +7644,7 @@ export interface operations {
                             has_been_paired?: boolean;
                             dropped_at?: string;
                             paired_in_draft_round?: boolean;
+                            undrop_pairs_draft_round?: boolean;
                             members?: {
                                 id?: number;
                                 name?: string;
@@ -7715,6 +7717,7 @@ export interface operations {
                             has_been_paired?: boolean;
                             dropped_at?: string | null;
                             paired_in_draft_round?: boolean;
+                            undrop_pairs_draft_round?: boolean;
                             members?: {
                                 id?: number;
                                 name?: string;

@@ -33,6 +33,7 @@ class DropEventAttendeeController extends Controller
         'has_been_paired' => true,
         'dropped_at' => '2026-09-12T13:05:00Z',
         'paired_in_draft_round' => false,
+        'undrop_pairs_draft_round' => false,
         'members' => [[
             'id' => 12,
             'name' => 'Ada Lovelace',

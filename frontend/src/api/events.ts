@@ -215,6 +215,11 @@ export interface Attendee {
      * pairing as it is, so the Organiser is told before dropping.
      */
     paired_in_draft_round?: boolean;
+    /**
+     * Whether undropping pairs the Draft Round again to put the team back: a
+     * Dropped Knockout team that went through from its last Game.
+     */
+    undrop_pairs_draft_round?: boolean;
     members: AttendeeMember[];
     checked_in_at: string | null;
     /** Whether this army is on the display table for the painting vote. */

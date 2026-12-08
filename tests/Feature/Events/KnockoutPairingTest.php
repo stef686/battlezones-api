@@ -363,7 +363,7 @@ test('a correction that keeps the same winner is accepted once the next round is
         ->assertSuccessful();
 });
 
-test('a drop reversed while the next round is a draft is undone by pairing it again', function () {
+test('a drop reversed while the next round is a draft pairs it again, putting the attendee back', function () {
     $event = knockoutEvent(8);
     $roundOne = generatePairings($event);
     playKnockoutRound($roundOne);
@@ -378,7 +378,41 @@ test('a drop reversed while the next round is a draft is undone by pairing it ag
         ->deleteJson(route('events.attendees.undrop', ['event' => $event->slug, 'attendee' => $b]))
         ->assertSuccessful();
 
-    expect(bracketOf(app(GenerateRoundPairings::class)->regenerate($roundTwo))[0])->toBe([min($a, $b), max($a, $b)]);
+    expect(bracketOf($roundTwo)[0])->toBe([min($a, $b), max($a, $b)])
+        ->and($event->rounds()->count())->toBe(2);
+});
+
+test('a team that is not dropped is told so, whatever the next round', function () {
+    $event = knockoutEvent(8);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    [, $b] = advancingFrom($roundOne);
+    generatePairings($event)->update(['status' => RoundStatus::Live]);
+
+    $this->actingAs(organiserOf($event))
+        ->deleteJson(route('events.attendees.undrop', ['event' => $event->slug, 'attendee' => $b]))
+        ->assertJsonValidationErrors(['attendee' => 'This team has not been dropped.']);
+});
+
+test('a dropped team says whether undropping it pairs the drafted round again', function () {
+    $event = knockoutEvent(8);
+    $roundOne = generatePairings($event);
+    playKnockoutRound($roundOne);
+    [, $wentThrough] = advancingFrom($roundOne);
+    $knockedOut = $roundOne->games()->with('attendees')->first()->attendees->sortByDesc('id')->first();
+
+    app(DropAttendee::class)->execute(EventAttendee::findOrFail($wentThrough));
+    app(DropAttendee::class)->execute($knockedOut);
+    generatePairings($event);
+    $organiser = organiserOf($event);
+
+    $this->actingAs($organiser)
+        ->getJson(route('events.attendees.show', ['event' => $event->slug, 'attendee' => $wentThrough]))
+        ->assertJsonPath('data.undrop_pairs_draft_round', true);
+
+    $this->actingAs($organiser)
+        ->getJson(route('events.attendees.show', ['event' => $event->slug, 'attendee' => $knockedOut->id]))
+        ->assertJsonPath('data.undrop_pairs_draft_round', false);
 });
 
 test('a drop cannot be reversed once the next round is live, because the place has gone', function () {

@@ -44,6 +44,7 @@ class EventAttendeeDetailResource extends JsonResource
             'paired_in_draft_round' => $this->games->contains(
                 fn (Game $game): bool => $game->round->status === RoundStatus::Draft,
             ),
+            'undrop_pairs_draft_round' => $this->undropPairsDraftRound(),
             'members' => $this->serialiseMembers($this->resource, withArmyList: true, withClubs: true, withInviteState: true),
             'checked_in_at' => $this->checked_in_at?->toIso8601ZuluString(),
             // Whether this army is on the display table, and the number it
@@ -94,5 +95,25 @@ class EventAttendeeDetailResource extends JsonResource
             CustomFieldType::Number => (int) $response->value,
             default => $response->value,
         };
+    }
+
+    /**
+     * Whether undropping this team pairs a Draft Round again to put it back:
+     * a Dropped Knockout team that went through from its last Game, whose
+     * next Round is a Draft. Sent so the screen says so only where it is
+     * true, and not to a team that was knocked out and had no place to lose.
+     */
+    private function undropPairsDraftRound(): bool
+    {
+        if (! $this->isDropped()) {
+            return false;
+        }
+
+        $number = $this->nextKnockoutRoundNumber();
+
+        return $number !== null && $this->event->rounds()
+            ->where('number', $number)
+            ->where('status', RoundStatus::Draft)
+            ->exists();
     }
 }

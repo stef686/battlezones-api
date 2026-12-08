@@ -2,9 +2,7 @@
 
 namespace App\Actions\Events;
 
-use App\Enums\PairingFormat;
 use App\Models\EventAttendee;
-use App\Models\Game;
 use App\Models\Round;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -17,77 +15,65 @@ use Illuminate\Validation\ValidationException;
  *
  * A Knockout is the exception: a Dropped Attendee's place in the next Round
  * goes to the opponent it strands, as a Bye. While that Round is a Draft,
- * reversing the Drop and pairing it again puts the Attendee back; once it is
- * Live, the place has gone, and reversal is refused.
+ * reversing the Drop pairs it again in the same transaction, so the Attendee
+ * is back in their place and a stale Draft can never be published around
+ * them. Once it is Live, the place has gone, and reversal is refused. One
+ * knocked out in their last Game had no place to lose and is let through.
  */
 class UndropAttendee
 {
+    public function __construct(private readonly GenerateRoundPairings $generateRoundPairings) {}
+
     /**
+     * The Attendee's row is locked first, so whether it is Dropped is
+     * answered before anything else is read or locked. The Knockout Round
+     * holding its place is then read under the row lock publishing takes, so
+     * a reversal and a publish serialise: the Round is either still a Draft
+     * here, and is paired again, or seen Live.
+     *
      * @throws ValidationException
      */
     public function execute(EventAttendee $attendee): void
     {
         DB::transaction(function () use ($attendee): void {
-            $this->ensurePlaceIsStillTheirs($attendee);
+            $current = EventAttendee::query()->whereKey($attendee->getKey())->lockForUpdate()->firstOrFail();
 
-            // Conditional on the row being Dropped, so it is the whole check:
-            // an Attendee not Dropped, or undropped a moment ago by someone
-            // else, changes no row.
-            $undropped = EventAttendee::query()
-                ->whereKey($attendee->getKey())
-                ->whereNotNull('dropped_at')
-                ->update(['dropped_at' => null]);
-
-            if ($undropped === 0) {
+            if (! $current->isDropped()) {
                 throw ValidationException::withMessages([
                     'attendee' => 'This team has not been dropped.',
                 ]);
+            }
+
+            $placeHeldIn = $this->knockoutRoundHoldingPlace($current);
+
+            if ($placeHeldIn?->isLive() === true) {
+                throw ValidationException::withMessages([
+                    'attendee' => 'Their place in the next round has gone to someone else.',
+                ]);
+            }
+
+            $current->forceFill(['dropped_at' => null])->save();
+
+            if ($placeHeldIn instanceof Round) {
+                $this->generateRoundPairings->regenerate($placeHeldIn);
             }
         });
 
         $attendee->refresh();
     }
 
-    /**
-     * Only an Attendee who went through from their last Game, or whose last
-     * Game is still undecided, has a place in the Round after it: one knocked
-     * out there had none to lose. That Round is read under the row lock
-     * publishing takes, so a reversal and a publish serialise: either the
-     * Round is still a Draft here, or this sees it Live.
-     *
-     * @throws ValidationException
-     */
-    private function ensurePlaceIsStillTheirs(EventAttendee $attendee): void
+    private function knockoutRoundHoldingPlace(EventAttendee $attendee): ?Round
     {
-        $event = $attendee->event;
+        $number = $attendee->nextKnockoutRoundNumber();
 
-        if ($event->pairing_format !== PairingFormat::Knockout) {
-            return;
+        if ($number === null) {
+            return null;
         }
 
-        $lastGame = $attendee->games()
-            ->select('games.*')
-            ->join('rounds', 'rounds.id', '=', 'games.round_id')
-            ->orderByDesc('rounds.number')
-            ->with(['round', 'attendees', 'scores'])
-            ->first();
-
-        $goesThroughId = $lastGame?->goesThroughId($event->scoreTypes()->get());
-
-        if (! $lastGame instanceof Game || ($goesThroughId !== null && $goesThroughId !== $attendee->getKey())) {
-            return;
-        }
-
-        $nextRound = Round::query()
-            ->where('event_id', $event->getKey())
-            ->where('number', $lastGame->round->number + 1)
+        return Round::query()
+            ->where('event_id', $attendee->event_id)
+            ->where('number', $number)
             ->lockForUpdate()
             ->first();
-
-        if ($nextRound?->isLive() === true) {
-            throw ValidationException::withMessages([
-                'attendee' => 'Their place in the next round has gone to someone else.',
-            ]);
-        }
     }
 }
