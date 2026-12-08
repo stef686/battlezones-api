@@ -102,6 +102,9 @@ const { data: liveDetail } = useQuery({
   retry: false,
 });
 
+/** Whether the Round being played has been read, so its tables can be counted. */
+const liveRead = computed(() => liveDetail.value !== undefined);
+
 const outstanding = computed(() => (liveDetail.value?.games ?? [])
   .filter((game) => !game.is_bye && game.result.submitted_at === null)
   .sort(byTable));
@@ -117,14 +120,19 @@ const roundState = computed(() => {
 
   const roundCount = event.value?.round_count ?? null;
   const progress = roundCount === null ? title(live.value) : `${title(live.value)} of ${roundCount}`;
-  const reported = outstanding.value.length === 0 ? 'all reported' : `${outstanding.value.length} to go`;
+
+  // Until the Round has been read nothing is known about its tables, and
+  // "all reported" would be a claim rather than a count.
+  const reported = !liveRead.value
+    ? null
+    : outstanding.value.length === 0 ? 'all reported' : `${outstanding.value.length} to go`;
 
   // A result reopened after the next Round was paired still holds things
   // up, so the Draft is added to what the Round being played owes rather
   // than said in its place.
-  return draft.value === null
-    ? `${progress} · ${reported}`
-    : `${progress} · ${reported} · ${title(draft.value)} draft`;
+  return [progress, reported, draft.value === null ? null : `${title(draft.value)} draft`]
+    .filter((part) => part !== null)
+    .join(' · ');
 });
 
 /**
@@ -141,10 +149,13 @@ const roundsLink = computed(() => {
     return { name: 'rounds', params: { eventSlug: props.eventSlug } };
   }
 
+  // Filtered unless the Round is known to be fully reported: the Round
+  // screen drops the filter by itself when nothing is outstanding, so the
+  // safe side of not knowing yet is to ask for it.
   return {
     name: 'round',
     params: { eventSlug: props.eventSlug, roundId: live.value.id },
-    query: outstanding.value.length > 0 ? { outstanding: '1' } : {},
+    query: liveRead.value && outstanding.value.length === 0 ? {} : { outstanding: '1' },
   };
 });
 
